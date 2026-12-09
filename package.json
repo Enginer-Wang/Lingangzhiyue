@@ -1,0 +1,17 @@
+{
+  "name": "lingang-huipi",
+  "version": "1.0.0",
+  "description": "临港慧批 · 面向中小学的 AI 智慧批改系统（本地零依赖全栈实现）",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node smoke_test.js",
+    "test:scan": "node test_scan.js",
+    "test:crud": "node test_crud.js"
+  },
+  "keywords": ["education", "ocr", "grading", "k12", "sqlite", "node"],
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

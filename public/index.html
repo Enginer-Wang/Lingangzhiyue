@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>临港慧批 · AI 智慧批改系统</title>
+<link rel="icon" type="image/png" href="/images/logoP.png">
+<link rel="stylesheet" href="/assets/icons/fontawesome/css/all.min.css">
+<style>
+:root {
+  --blue: #2563eb; --blue-light: #60a5fa; --blue-deep: #1e3a8a; --cyan: #22d3ee;
+  --ink: #e8eefc; --sub: #93a4c8; --line: rgba(96,165,250,0.18);
+  --glass: rgba(15,30,64,0.55);
+  --ease: cubic-bezier(0.22,1,0.36,1);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif; color:var(--ink); background:#050b1f; -webkit-font-smoothing:antialiased; line-height:1.6; overflow-x:hidden; }
+a { text-decoration:none; color:inherit; }
+a, button { cursor:pointer; }
+
+/* 科技背景 */
+.bg { position:fixed; inset:0; z-index:-2; background:radial-gradient(120% 80% at 50% -10%, #0a1a3f 0%, #050b1f 60%, #030815 100%); }
+.bg .grid { position:absolute; inset:0; background-image:linear-gradient(rgba(96,165,250,0.06) 1px, transparent 1px),linear-gradient(90deg, rgba(96,165,250,0.06) 1px, transparent 1px); background-size:56px 56px; mask-image:radial-gradient(ellipse at 50% 30%, #000 30%, transparent 75%); }
+.bg .glow { position:absolute; border-radius:50%; filter:blur(90px); opacity:.5; }
+.bg .glow.a { width:520px; height:520px; left:-140px; top:-120px; background:#1d4ed8; }
+.bg .glow.b { width:420px; height:420px; right:-120px; top:180px; background:#0e7490; }
+.bg .glow.c { width:360px; height:360px; left:40%; bottom:-160px; background:#4338ca; }
+
+/* 导航 */
+.nav { position:fixed; top:0; left:0; right:0; z-index:100; display:flex; align-items:center; justify-content:space-between; padding:14px 40px; background:rgba(5,11,31,0.6); -webkit-backdrop-filter:blur(20px) saturate(1.5); backdrop-filter:blur(20px) saturate(1.5); border-bottom:1px solid var(--line); transition:all .3s var(--ease); }
+.nav .brand { display:flex; align-items:center; gap:11px; font-weight:800; font-size:1.1rem; letter-spacing:0.5px; }
+.nav .brand img { width:34px; height:34px; border-radius:9px; box-shadow:0 0 24px rgba(37,99,235,0.6); }
+.nav .links { display:flex; gap:6px; align-items:center; }
+.nav .links a { padding:8px 15px; border-radius:999px; color:var(--sub); font-size:0.9rem; font-weight:500; transition:all .25s var(--ease); }
+.nav .links a:hover { color:#fff; background:rgba(96,165,250,0.12); }
+.nav .cta { padding:9px 20px; border-radius:999px; background:linear-gradient(135deg,#2563eb,#22d3ee); color:#fff; font-weight:600; font-size:0.9rem; box-shadow:0 0 28px rgba(37,99,235,0.55); transition:all .28s var(--ease); }
+.nav .cta:hover { transform:translateY(-2px); box-shadow:0 0 40px rgba(34,211,238,0.7); }
+
+/* Hero */
+.hero { position:relative; padding:170px 24px 70px; text-align:center; }
+.hero .badge { display:inline-flex; align-items:center; gap:8px; padding:7px 16px; border-radius:999px; background:rgba(37,99,235,0.12); border:1px solid var(--line); color:var(--blue-light); font-size:0.85rem; margin-bottom:24px; animation:rise .8s var(--ease) both; box-shadow:0 0 24px rgba(37,99,235,0.2); }
+.hero h1 { font-size:clamp(2.2rem, 5.5vw, 3.8rem); font-weight:800; letter-spacing:-1.5px; line-height:1.12; animation:rise .8s var(--ease) .1s both; }
+.hero h1 .grad { background:linear-gradient(120deg,#60a5fa,#22d3ee,#818cf8); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.hero p.lead { max-width:700px; margin:22px auto 34px; color:var(--sub); font-size:1.08rem; animation:rise .8s var(--ease) .2s both; }
+.hero .actions { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; animation:rise .8s var(--ease) .3s both; }
+.btn { padding:13px 30px; border-radius:14px; font-weight:600; font-size:0.95rem; transition:all .28s var(--ease); display:inline-flex; align-items:center; gap:8px; border:none; }
+.btn.primary { background:linear-gradient(135deg,#2563eb,#22d3ee); color:#fff; box-shadow:0 0 32px rgba(37,99,235,0.5); }
+.btn.primary:hover { transform:translateY(-2px); box-shadow:0 0 48px rgba(34,211,238,0.7); }
+.btn.ghost { background:rgba(96,165,250,0.08); border:1px solid var(--line); color:#dbeafe; }
+.btn.ghost:hover { transform:translateY(-2px); background:rgba(96,165,250,0.16); }
+@keyframes rise { from { opacity:0; transform:translateY(28px); } to { opacity:1; transform:translateY(0); } }
+
+/* 指标 */
+.metrics { display:flex; gap:50px; justify-content:center; margin-top:64px; flex-wrap:wrap; animation:rise .8s var(--ease) .4s both; }
+.metric .num { font-size:2.2rem; font-weight:800; background:linear-gradient(120deg,#60a5fa,#22d3ee); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.metric .lbl { color:var(--sub); font-size:0.85rem; }
+
+/* 通用 section */
+.section { padding:90px 24px; max-width:1120px; margin:0 auto; }
+.section h2 { font-size:clamp(1.7rem, 3.6vw, 2.4rem); font-weight:800; text-align:center; margin-bottom:14px; letter-spacing:-0.8px; }
+.section .desc { text-align:center; color:var(--sub); margin-bottom:50px; max-width:700px; margin-left:auto; margin-right:auto; }
+.reveal { opacity:0; transform:translateY(40px); transition:opacity .9s var(--ease), transform .9s var(--ease); }
+.reveal.on { opacity:1; transform:translateY(0); }
+
+/* 温暖介绍 */
+.warm { text-align:center; max-width:820px; margin:0 auto; }
+.warm .quote { font-size:1.35rem; font-weight:700; line-height:1.8; margin-bottom:20px; }
+.warm .quote .hl { color:var(--cyan); }
+.warm p { color:var(--sub); font-size:1.02rem; }
+
+/* 卡片（3D） */
+.grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+.grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+.fcard { position:relative; padding:28px 24px; border-radius:18px; background:var(--glass); border:1px solid var(--line); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); box-shadow:0 16px 40px -20px rgba(0,0,0,0.6); transition:transform .35s var(--ease), box-shadow .35s var(--ease), border-color .35s var(--ease); transform-style:preserve-3d; will-change:transform; }
+.fcard:hover { border-color:rgba(96,165,250,0.45); box-shadow:0 0 40px rgba(37,99,235,0.35); }
+.fcard .ico { width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:1.25rem; color:#fff; background:linear-gradient(135deg,#2563eb,#1e3a8a); box-shadow:0 0 24px rgba(37,99,235,0.5); margin-bottom:16px; }
+.fcard .t { font-weight:700; font-size:1.05rem; margin-bottom:8px; }
+.fcard .d { color:var(--sub); font-size:0.88rem; }
+.fcard .num-badge { position:absolute; top:20px; right:22px; font-size:0.78rem; color:var(--blue-light); opacity:.6; }
+
+/* 场景 */
+.scard { padding:24px; border-radius:16px; background:var(--glass); border:1px solid var(--line); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); transition:all .32s var(--ease); }
+.scard:hover { transform:translateY(-5px); border-color:rgba(96,165,250,0.4); box-shadow:0 0 32px rgba(37,99,235,0.3); }
+.scard i { color:var(--cyan); font-size:1.3rem; }
+.scard .t { font-weight:700; margin:12px 0 6px; }
+.scard .d { color:var(--sub); font-size:0.85rem; }
+
+/* 技术 */
+.tech { display:grid; grid-template-columns:1fr 1fr; gap:48px; align-items:center; }
+.tech .visual { position:relative; height:320px; border-radius:24px; background:linear-gradient(145deg,rgba(37,99,235,0.2),rgba(34,211,238,0.08)); border:1px solid var(--line); overflow:hidden; display:flex; align-items:center; justify-content:center; }
+.tech .visual .ring { position:absolute; border-radius:50%; border:1px solid rgba(96,165,250,0.3); }
+.tech .visual .ring.r1 { width:180px; height:180px; animation:spin 16s linear infinite; }
+.tech .visual .ring.r2 { width:260px; height:260px; animation:spin 24s linear infinite reverse; border-style:dashed; }
+.tech .visual .core { width:96px; height:96px; border-radius:50%; background:radial-gradient(circle at 35% 30%, #60a5fa, #1e3a8a); box-shadow:0 0 60px rgba(37,99,235,0.8); display:flex; align-items:center; justify-content:center; color:#fff; font-size:2rem; animation:pulse 3s ease-in-out infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@keyframes pulse { 0%,100% { box-shadow:0 0 40px rgba(37,99,235,0.6); } 50% { box-shadow:0 0 80px rgba(34,211,238,0.9); } }
+.tech .txt h3 { font-size:1.6rem; font-weight:800; margin-bottom:14px; }
+.tech .txt p { color:var(--sub); margin-bottom:16px; }
+.tech .txt .points { display:flex; flex-direction:column; gap:12px; }
+.tech .txt .points .pt { display:flex; gap:10px; align-items:flex-start; color:#cbd5e1; font-size:0.92rem; }
+.tech .txt .points .pt i { color:var(--cyan); margin-top:3px; }
+
+/* 角色入口 */
+.roles { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+.role { padding:28px 22px; border-radius:20px; background:var(--glass); border:1px solid var(--line); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); transition:all .32s var(--ease); text-align:center; }
+.role:hover { transform:translateY(-6px); box-shadow:0 0 36px rgba(37,99,235,0.4); border-color:rgba(96,165,250,0.5); }
+.role .ico { width:52px; height:52px; border-radius:15px; display:flex; align-items:center; justify-content:center; font-size:1.3rem; color:#fff; margin:0 auto 14px; background:linear-gradient(135deg,#2563eb,#1e3a8a); box-shadow:0 0 24px rgba(37,99,235,0.5); }
+.role .name { font-weight:700; font-size:1.05rem; }
+.role .d { color:var(--sub); font-size:0.85rem; margin-top:6px; }
+.role .enter { display:inline-block; margin-top:14px; color:var(--cyan); font-weight:600; font-size:0.88rem; }
+
+/* CTA */
+.cta-section { text-align:center; padding:90px 24px; }
+.cta-section .big { font-size:clamp(1.6rem, 4vw, 2.6rem); font-weight:800; margin-bottom:16px; }
+.cta-section .big .grad { background:linear-gradient(120deg,#60a5fa,#22d3ee); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.cta-section p { color:var(--sub); margin-bottom:30px; }
+
+footer { padding:44px 24px; text-align:center; color:var(--sub); font-size:0.85rem; border-top:1px solid var(--line); }
+@media (max-width:900px) { .grid3, .grid4, .roles { grid-template-columns:repeat(2,1fr); } .tech { grid-template-columns:1fr; } }
+@media (max-width:560px) { .grid3, .grid4, .roles { grid-template-columns:1fr; } .nav .links { display:none; } }
+</style>
+</head>
+<body>
+<div class="bg"><div class="grid"></div><div class="glow a"></div><div class="glow b"></div><div class="glow c"></div></div>
+
+<nav class="nav">
+  <div class="brand"><img src="/images/logoP.png" alt="临港慧批">临港慧批</div>
+  <div class="links">
+    <a href="#warm">产品理念</a>
+    <a href="#features">核心能力</a>
+    <a href="#scenarios">应用场景</a>
+    <a href="#tech">技术优势</a>
+  </div>
+  <a class="cta" href="/login">登录系统</a>
+</nav>
+
+<section class="hero">
+  <div class="badge"><i class="fas fa-sparkles"></i> AI 智能批改 · 学情分析 · 家校互通</div>
+  <h1>临港慧批<br><span class="grad">让每一次批改，都更懂学生</span></h1>
+  <p class="lead">面向中小学的一体化 AI 智慧批改系统。拍照识别答题卡，自动批改试卷作业，生成学情报告，家校数据实时互通——把老师从重复劳动中解放出来，把时间还给教学本身。</p>
+  <div class="actions">
+    <a class="btn primary" href="/register"><i class="fas fa-rocket"></i>免费试用</a>
+    <a class="btn ghost" href="/login"><i class="fas fa-sign-in-alt"></i>立即登录</a>
+  </div>
+  <div class="metrics">
+    <div class="metric"><div class="num">99%+</div><div class="lbl">客观题识别准确率</div></div>
+    <div class="metric"><div class="num">1.2s</div><div class="lbl">单份批改耗时</div></div>
+    <div class="metric"><div class="num">6 大类</div><div class="lbl">题型覆盖</div></div>
+    <div class="metric"><div class="num">4 端</div><div class="lbl">教师 / 学生 / 家长 / 管理</div></div>
+  </div>
+</section>
+
+<section class="section" id="warm">
+  <div class="warm reveal">
+    <div class="quote">我们相信，技术应该让老师更从容，<br>让<span class="hl">每一个孩子都被看见</span>。</div>
+    <p>因为懂老师的辛苦，所以每一次批改都自动完成；因为爱每一个孩子，所以每一份错题都被温柔收藏。临港慧批，愿意做老师身边最贴心的助手、孩子成长路上最耐心的伙伴。</p>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <h2 class="reveal">核心能力</h2>
+  <p class="desc reveal">AI 驱动的智慧批改与学情分析，覆盖教与学的全流程</p>
+  <div class="grid3">
+    <div class="fcard reveal tilt"><span class="num-badge">01</span><div class="ico"><i class="fas fa-camera-retro"></i></div><div class="t">拍照识别 · 自动批改</div><div class="d">批量扫描上传答题卡，自动识别学科与作业，笔迹识别 + 智能判分，覆盖选择、填空、判断、简答、作文六大题型。</div></div>
+    <div class="fcard reveal tilt"><span class="num-badge">02</span><div class="ico"><i class="fas fa-chart-pie"></i></div><div class="t">班级学情分析</div><div class="d">每题错误率、需讲解题目汇总、班级整体做题情况，多维度学情报告让讲评更有针对性。</div></div>
+    <div class="fcard reveal tilt"><span class="num-badge">03</span><div class="ico"><i class="fas fa-file-lines"></i></div><div class="t">逐题详解报告</div><div class="d">原卷图片 + 每题详细解题步骤 + 答题情况，学生端只看对错与步骤，教师家长可见答案。</div></div>
+    <div class="fcard reveal tilt"><span class="num-badge">04</span><div class="ico"><i class="fas fa-pen-nib"></i></div><div class="t">作文智批</div><div class="d">AI 作文评分与个性化评语生成，帮助老师减轻作文批改负担。</div></div>
+    <div class="fcard reveal tilt"><span class="num-badge">05</span><div class="ico"><i class="fas fa-book-open"></i></div><div class="t">错题本</div><div class="d">自动收集错题，支持随机练习与分类管理，查漏补缺、因材施教。</div></div>
+    <div class="fcard reveal tilt"><span class="num-badge">06</span><div class="ico"><i class="fas fa-shield-heart"></i></div><div class="t">数据安全 · 家校互通</div><div class="d">全链路加密、数据自主可控；成绩实时推送、原卷查看、学习报告共享，家校沟通更顺畅。</div></div>
+  </div>
+</section>
+
+<section class="section" id="scenarios">
+  <h2 class="reveal">应用场景</h2>
+  <p class="desc reveal">从课堂到家庭，覆盖学校教学管理的每一个环节</p>
+  <div class="grid3">
+    <div class="scard reveal"><i class="fas fa-chalkboard"></i><div class="t">课堂随测</div><div class="d">当堂小测即时批改，快速掌握学生课堂吸收情况。</div></div>
+    <div class="scard reveal"><i class="fas fa-file-signature"></i><div class="t">单元测验</div><div class="d">单元测试批量扫描，自动生成错题率与讲评清单。</div></div>
+    <div class="scard reveal"><i class="fas fa-calendar-check"></i><div class="t">期中期末</div><div class="d">大型考试批量批改，成绩趋势与学情报告一键生成。</div></div>
+    <div class="scard reveal"><i class="fas fa-pen-to-square"></i><div class="t">作业批改</div><div class="d">在线作业与纸质作业均可自动批改，减负增效。</div></div>
+    <div class="scard reveal"><i class="fas fa-users"></i><div class="t">家长会</div><div class="d">学情报告与逐题原卷，让家长会沟通更高效。</div></div>
+    <div class="scard reveal"><i class="fas fa-graduation-cap"></i><div class="t">课后辅导</div><div class="d">错题本与个性化练习，精准辅导每一个学生。</div></div>
+  </div>
+</section>
+
+<section class="section" id="tech">
+  <div class="tech">
+    <div class="visual reveal">
+      <div class="ring r1"></div><div class="ring r2"></div>
+      <div class="core"><i class="fas fa-wand-magic-sparkles"></i></div>
+    </div>
+    <div class="txt reveal">
+      <h3>技术优势</h3>
+      <p>自研教育大模型与手写识别引擎，让 AI 批改更准、更快、更懂学生。</p>
+      <div class="points">
+        <div class="pt"><i class="fas fa-circle-check"></i>自研中文手写识别模型，落笔即读</div>
+        <div class="pt"><i class="fas fa-circle-check"></i>名校教研沉淀，评分尺度更贴近真实阅卷</div>
+        <div class="pt"><i class="fas fa-circle-check"></i>学情大数据分析，薄弱点精准定位</div>
+        <div class="pt"><i class="fas fa-circle-check"></i>全链路 HTTPS 加密，数据自主可控</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="roles">
+  <h2 class="reveal">选择身份进入</h2>
+  <p class="desc reveal">教师、学生、家长、学校管理员，各有专属工作台</p>
+  <div class="roles reveal">
+    <a class="role" href="/login"><div class="ico"><i class="fas fa-chalkboard-teacher"></i></div><div class="name">教师端</div><div class="d">布置作业 · AI 批改 · 学情分析</div><span class="enter">进入 <i class="fas fa-arrow-right"></i></span></a>
+    <a class="role" href="/student/login"><div class="ico"><i class="fas fa-user-graduate"></i></div><div class="name">学生端</div><div class="d">作业提交 · 错题本 · 学习报告</div><span class="enter">进入 <i class="fas fa-arrow-right"></i></span></a>
+    <a class="role" href="/parent/index"><div class="ico"><i class="fas fa-users"></i></div><div class="name">家长端</div><div class="d">绑定子女 · 查看成绩 · 家校互通</div><span class="enter">进入 <i class="fas fa-arrow-right"></i></span></a>
+    <a class="role" href="/login"><div class="ico"><i class="fas fa-school"></i></div><div class="name">学校管理员</div><div class="d">学校管理 · 师生管理 · 数据看板</div><span class="enter">进入 <i class="fas fa-arrow-right"></i></span></a>
+  </div>
+</section>
+
+<section class="cta-section">
+  <div class="big reveal">现在就开启你的<span class="grad">智慧批改之旅</span></div>
+  <p class="reveal">让每一次批改，都成为一次温暖的成长回应。</p>
+  <a class="btn primary reveal" href="/register"><i class="fas fa-rocket"></i>免费注册体验</a>
+</section>
+
+<footer>© 2026 临港慧批 · 面向中小学的 AI 智慧批改系统</footer>
+
+<script>
+// 滚动 reveal
+(function () {
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('on'); io.unobserve(e.target); } });
+  }, { threshold: 0.12 });
+  document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
+})();
+
+// 3D 倾斜动效
+(function () {
+  document.querySelectorAll('.tilt').forEach(function (el) {
+    el.addEventListener('mousemove', function (e) {
+      var r = el.getBoundingClientRect();
+      var x = (e.clientX - r.left) / r.width - 0.5;
+      var y = (e.clientY - r.top) / r.height - 0.5;
+      el.style.transform = 'perspective(800px) rotateX(' + (-y * 8) + 'deg) rotateY(' + (x * 8) + 'deg) translateY(-4px)';
+    });
+    el.addEventListener('mouseleave', function () { el.style.transform = ''; });
+  });
+})();
+
+// 滚轮平滑视差
+(function () {
+  var glows = document.querySelectorAll('.bg .glow');
+  var ticking = false;
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () {
+      var y = window.scrollY;
+      glows.forEach(function (g, i) { g.style.transform = 'translateY(' + (y * (0.06 + i * 0.03)) + 'px)'; });
+      ticking = false;
+    });
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+})();
+</script>
+</body>
+</html>

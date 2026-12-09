@@ -1,0 +1,40 @@
+/* 暗色下雾化层换成"半透明深色"，同样底部渐隐到 0 */
+[data-theme="dark"] .hero.hero-bg-video > .hero-bg-media::after {
+    background: linear-gradient(180deg,
+        rgba(10, 15, 30, 0.22) 0%,
+        rgba(10, 15, 30, 0.30) 30%,
+        rgba(10, 15, 30, 0.20) 62%,
+        rgba(10, 15, 30, 0.07) 84%,
+        rgba(10, 15, 30, 0)   100%);
+}
+
+[data-theme="dark"] .hero.hero-bg-video .hero-left::before {
+    background: radial-gradient(ellipse 72% 78% at 40% 44%,
+                rgba(10, 15, 30, 0.92) 0%,
+                rgba(10, 15, 30, 0.78) 38%,
+                rgba(10, 15, 30, 0.48) 66%,
+                rgba(10, 15, 30, 0) 100%);
+}
+
+[data-theme="dark"] .hero.hero-bg-video .visual-main-card {
+    background: rgba(17, 24, 39, 0.84) !important;
+    border-color: rgba(255, 255, 255, .10) !important;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+/* ---------- 6. 移动端 / 低带宽 / 减少动态 ---------- */
+@media (max-width: 767.98px) {
+    /* 手机上视频背景性价比低（耗流量、易掉帧、裁切后看不清主体） */
+    .hero.hero-bg-video > .hero-bg-media { display: none; }
+    .hero.hero-bg-video .hero-left::before { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) { .hero.hero-bg-video > .hero-bg-media { display: block !important; }
+    .hero.hero-bg-video .hero-left::before { display: none; }
+}
+
+/* ---------- 7. 打印 ---------- */
+@media print {
+    .hero.hero-bg-video > .hero-bg-media { display: none; }
+}

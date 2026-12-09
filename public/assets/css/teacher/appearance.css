@@ -1,0 +1,155 @@
+/* ============================================================ */
+/* 智鉴琢 Smarviso 智慧教育系统 · 教师端页面背景 / 磨砂玻璃层 */
+/* 变量由 includes/appearance.php 按教师设置注入 */
+/* ============================================================ */
+
+:root {
+    --sxz-page-bg: none;
+    --sxz-page-color: #f4f6fb;
+    --sxz-glass-rgb: 255, 255, 255;
+    --sxz-topbar-rgb: 255, 255, 255;
+    --sxz-nav-rgb: 15, 15, 17;
+    --sxz-glass-alpha: 0.62;
+    --sxz-glass-blur: 16px;
+    --sxz-glass-border: rgba(255, 255, 255, 0.55);
+}
+
+.sidebar.sidebar-light {
+    --sxz-nav-rgb: 255, 255, 255;
+}
+
+html[data-sxz-theme="dark"] {
+    --sxz-topbar-rgb: 24, 28, 40;
+    --sxz-nav-rgb: 16, 19, 28;
+}
+
+/* 自定义页面背景：铺在 body 上，主内容区让出透明层 */
+html[data-sxz-bg="1"] body {
+    background-color: var(--sxz-page-color) !important;
+    background-image: var(--sxz-page-bg) !important;
+    background-size: cover;
+    background-position: center center;
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+}
+
+html[data-sxz-bg="1"] .main-content,
+html[data-sxz-glass="1"] .main-content {
+    background: transparent !important;
+}
+
+html[data-sxz-bg="1"] .content,
+html[data-sxz-glass="1"] .content {
+    background: transparent;
+}
+
+/* 磨砂模式：导航栏（顶栏 + 侧栏）与内容卡片同步呈现玻璃质感 */
+html[data-sxz-glass="1"] .topbar {
+    background: rgba(var(--sxz-topbar-rgb), var(--sxz-glass-alpha)) !important;
+    backdrop-filter: blur(var(--sxz-glass-blur)) saturate(1.4);
+    -webkit-backdrop-filter: blur(var(--sxz-glass-blur)) saturate(1.4);
+    border-bottom-color: var(--sxz-glass-border) !important;
+}
+
+html[data-sxz-glass="1"] .um-topbar {
+    background: rgba(var(--sxz-topbar-rgb), var(--sxz-glass-alpha)) !important;
+    backdrop-filter: blur(var(--sxz-glass-blur)) saturate(1.4);
+    -webkit-backdrop-filter: blur(var(--sxz-glass-blur)) saturate(1.4);
+    border-bottom: 1px solid var(--sxz-glass-border);
+}
+
+/* .sidebar.sidebar 用于压过 styles.css 中 .sidebar:not(.sidebar-light) 的 !important 底色 */
+html[data-sxz-glass="1"] .sidebar.sidebar {
+    background: rgba(var(--sxz-nav-rgb), 0.86) !important;
+    background: rgba(var(--sxz-nav-rgb), max(var(--sxz-glass-alpha), 0.72)) !important;
+    backdrop-filter: blur(var(--sxz-glass-blur)) saturate(1.25);
+    -webkit-backdrop-filter: blur(var(--sxz-glass-blur)) saturate(1.25);
+    border-right-color: var(--sxz-glass-border) !important;
+}
+
+html[data-sxz-theme="dark"][data-sxz-glass="1"] .sidebar.sidebar-light {
+    background: rgba(var(--sxz-nav-rgb), 0.86) !important;
+    background: rgba(var(--sxz-nav-rgb), max(var(--sxz-glass-alpha), 0.72)) !important;
+}
+
+/* 磨砂玻璃：只作用于主要容器，避免对每个小元素叠加 backdrop-filter */
+html[data-sxz-glass="1"] :is(
+    .card,
+    .stat-card,
+    .s-card,
+    .hd-card,
+    .hd-ask,
+    .hd-stat,
+    .hd-stat-card,
+    .task-card,
+    .filter-bar,
+    .tt-card,
+    .tt-modal-box,
+    .school-switcher-bar,
+    .res-stat-card,
+    .res-chart-card,
+    .res-rank-card,
+    .res-class-card,
+    .res-table-wrap,
+    .res-toolbar,
+    .rv-table-wrap,
+    .rv-toolbar,
+    .profile-card,
+    .info-card,
+    .homework-card,
+    .mistake-card,
+    .rank-card,
+    .video-card,
+    .detail-stat-card,
+    .fin-card,
+    .gcard,
+    .qb-panel,
+    .ea-card,
+    .vc-card,
+    .vc-form-card,
+    .tpl-card,
+    .nc-card,
+    .an-chart-card,
+    .an-stat-card,
+    .an-table-wrap,
+    .an-toolbar,
+    .lesson-card,
+    .agent-card,
+    .sd-card,
+    .sc-card,
+    .ocr-side,
+    .ocr-canvas-panel,
+    .detail-panel,
+    .settings-tabs,
+    .modal,
+    .modal-box,
+    .modal-card,
+    .image-modal-content,
+    .compose-card,
+    .upload-card,
+    .paper-card
+) {
+    background-color: rgba(var(--sxz-glass-rgb), var(--sxz-glass-alpha)) !important;
+    backdrop-filter: blur(var(--sxz-glass-blur)) saturate(1.35);
+    -webkit-backdrop-filter: blur(var(--sxz-glass-blur)) saturate(1.35);
+    border: 1px solid var(--sxz-glass-border);
+    box-shadow: 0 12px 34px -20px rgba(15, 23, 42, 0.45);
+}
+
+html[data-sxz-theme="dark"][data-sxz-glass="1"] {
+    --sxz-glass-border: rgba(255, 255, 255, 0.12);
+}
+
+
+html[data-sxz-theme="dark"] .content {
+    background: transparent;
+}
+
+/* 自定义背景上、且未处于卡片/顶栏等实体表面的文字：按画布明暗自动取色 */
+html[data-sxz-canvas="dark"] .sxz-canvas-text {
+    color: #e8edf7 !important;
+}
+
+html[data-sxz-canvas="light"] .sxz-canvas-text {
+    color: #1f2937 !important;
+}

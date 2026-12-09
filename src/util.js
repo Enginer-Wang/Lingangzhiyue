@@ -1,0 +1,128 @@
+'use strict';
+// ---------- 通用工具 ----------
+const crypto = require('node:crypto');
+
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function randomId(len = 16) {
+  return crypto.randomBytes(len).toString('hex');
+}
+
+function hashPassword(pw) {
+  return crypto.createHash('sha256').update('smartviso::' + pw).digest('hex');
+}
+
+function uid(prefix) {
+  const n = crypto.randomInt(10000000, 99999999);
+  return prefix + n;
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  const out = {};
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim();
+    const v = part.slice(i + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 10 * 1024 * 1024) { req.destroy(); return resolve(null); }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', () => resolve(null));
+  });
+}
+
+async function parseFormBody(req) {
+  const buf = await readBody(req);
+  if (!buf) return {};
+  const raw = buf.toString('utf8');
+  const out = {};
+  for (const pair of raw.split('&')) {
+    const i = pair.indexOf('=');
+    if (i < 0) continue;
+    const k = decodeURIComponent(pair.slice(0, i).replace(/\+/g, ' '));
+    const v = decodeURIComponent(pair.slice(i + 1).replace(/\+/g, ' '));
+    if (k) out[k] = v;
+  }
+  return out;
+}
+
+function parseJsonBody(req) {
+  return readBody(req).then((buf) => {
+    if (!buf) return {};
+    try { return JSON.parse(buf.toString('utf8')); } catch { return {}; }
+  });
+}
+
+function json(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(body);
+}
+
+function redirect(res, location, status = 302) {
+  res.writeHead(status, { Location: location });
+  res.end();
+}
+
+function html(res, body, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(body);
+}
+
+function fmtDate(d) {
+  if (!d) return '';
+  const dt = d instanceof Date ? d : new Date(d);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())} ${p(dt.getHours())}:${p(dt.getMinutes())}`;
+}
+
+function todayStr() {
+  const dt = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+}
+
+// 相对时间
+function timeAgo(d) {
+  const t = new Date(d).getTime();
+  const diff = Date.now() - t;
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return '刚刚';
+  if (m < 60) return m + ' 分钟前';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + ' 小时前';
+  const dd = Math.floor(h / 24);
+  if (dd < 30) return dd + ' 天前';
+  return fmtDate(d).slice(0, 10);
+}
+
+function avg(arr) {
+  if (!arr.length) return 0;
+  return Math.round(arr.reduce((a, b) => a + b, 0) / arr.length);
+}
+
+module.exports = {
+  escapeHtml, randomId, hashPassword, uid, parseCookies, parseFormBody,
+  parseJsonBody, json, redirect, html, fmtDate, todayStr, timeAgo, avg,
+};

@@ -1,0 +1,1102 @@
+/* ---------------------------------------------------------------
+   5. V3b 首屏开场：立体揭幕编排 + 标题光带 + 数据卡片扫描线
+   使用独立的 translate / scale / rotate 属性，避免与 floatY、
+   fade-in-up、Hero 视差的 transform 相互覆盖
+   --------------------------------------------------------------- */
+.v3-intro{
+    animation:v3HeroIn .82s cubic-bezier(.16,1,.3,1) both;
+    animation-delay:var(--v3-in-delay,120ms);
+}
+@keyframes v3HeroIn{
+    0%{opacity:0;translate:0 36px;scale:.93;rotate:-2.2deg;filter:blur(14px)}
+    55%{filter:blur(2px)}
+    100%{opacity:1;translate:0 0;scale:1;rotate:0deg;filter:blur(0)}
+}
+
+/* 标题：一道彩白光带斜扫而过，只播放一次 */
+.hero h1{position:relative;}
+.hero h1::after{
+    content:'';position:absolute;top:-8%;bottom:-8%;left:-45%;width:42%;
+    z-index:3;pointer-events:none;transform:skewX(-18deg);filter:blur(3px);
+    background:linear-gradient(100deg,transparent,
+        rgba(102,126,234,.18) 30%,rgba(255,255,255,.92) 50%,
+        rgba(6,182,212,.18) 70%,transparent);
+    animation:v3TitleSweep 1.3s .8s cubic-bezier(.3,0,.2,1) 1 both;
+}
+@keyframes v3TitleSweep{
+    0%{left:-45%;opacity:0}
+    12%{opacity:1}
+    86%{opacity:1}
+    100%{left:120%;opacity:0}
+}
+
+/* 建立独立层叠上下文，让 z-index:-1 的外辉光永远留在卡片背后 */
+.visual-main-card{isolation:isolate;}
+/* 数据卡片：表面扫描光带（一次性）+ 外辉光呼吸 */
+.visual-main-card::before{
+    content:'';position:absolute;inset:0;border-radius:inherit;
+    z-index:6;pointer-events:none;opacity:0;
+    background:linear-gradient(100deg,transparent 18%,
+        rgba(102,126,234,.16) 34%,rgba(6,182,212,.30) 45%,
+        rgba(255,255,255,.92) 50%,rgba(102,126,234,.22) 58%,
+        rgba(6,182,212,.10) 68%,transparent 84%);
+    background-size:260% 100%;
+    animation:v3CardScan 1.7s .9s ease-in-out 1 both;
+}
+@keyframes v3CardScan{
+    0%{background-position:100% 0;opacity:0}
+    16%{opacity:1}
+    84%{opacity:1}
+    100%{background-position:0% 0;opacity:0}
+}
+.visual-main-card::after{animation:v3CardGlow 4.5s ease-in-out infinite;}
+@keyframes v3CardGlow{0%,100%{opacity:.32}50%{opacity:.78}}
+/* 一次性光效的收尾：扫描结束后不再残留光带 */
+.visual-main-card.v3-scan-done::before,
+.hero h1.v3-sweep-done::after{animation:none!important;opacity:0!important;}
+/* 深色主题：光带改为品牌色为主、白色减半，避免过曝 */
+[data-theme="dark"] .hero h1::after{
+    background:linear-gradient(100deg,transparent,
+        rgba(102,126,234,.30) 30%,rgba(255,255,255,.52) 50%,
+        rgba(6,182,212,.30) 70%,transparent);
+}
+[data-theme="dark"] .visual-main-card::before{
+    background:linear-gradient(100deg,transparent 18%,
+        rgba(102,126,234,.34) 34%,rgba(6,182,212,.44) 45%,
+        rgba(255,255,255,.48) 50%,rgba(102,126,234,.30) 58%,
+        rgba(6,182,212,.18) 68%,transparent 84%);
+}
+
+/* 数字滚动时的发光脉冲 */
+.v3-num-glow{color:var(--primary)!important;animation:v3NumGlow 1.2s ease-in-out infinite;}
+[data-theme="dark"] .v3-num-glow{color:var(--primary-light)!important;}
+@keyframes v3NumGlow{
+    0%,100%{text-shadow:0 0 0 rgba(102,126,234,0)}
+    50%{text-shadow:0 0 16px rgba(102,126,234,.65)}
+}
+/* 浮动卡片图标呼吸辉光（沿用图标自身颜色） */
+.visual-float-card i{animation:v3FloatIcon 2.8s ease-in-out infinite;}
+.visual-float-2 i{animation-delay:.9s;}
+@keyframes v3FloatIcon{
+    0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 currentColor)}
+    50%{transform:scale(1.18);filter:drop-shadow(0 0 7px currentColor)}
+}
+
+/* 窄屏：卡片变宽后原有渐变辉光会染到卡片正面，改用彩色投影做外发光 */
+@media (max-width:1199.98px){
+    .visual-main-card::after{display:none;}
+    .visual-main-card{
+        box-shadow:0 20px 44px -20px rgba(102,126,234,.38),0 12px 36px rgba(15,23,42,.08);
+    }
+    [data-theme="dark"] .visual-main-card{
+        box-shadow:0 20px 48px -18px rgba(96,165,250,.42),0 12px 36px rgba(0,0,0,.4);
+    }
+}
+
+/* 移动端：保持 16px 输入字号，避免 iOS 自动缩放；紧凑排布 */
+@media (max-width:767.98px){
+    .me-composer .me-input-row textarea{font-size:16px;padding:8px 2px!important;}
+    .me-composer .me-send-btn{min-height:44px;padding-inline:.85rem;}
+    .me-composer-icon{display:none;}
+    .me-key-hint{font-size:.66rem;}
+}
+/* 尊重系统「减少动态效果」：连延迟一并清零，避免元素长时间不可见 */
+@media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{
+        animation-delay:0ms!important;transition-delay:0ms!important;
+        animation-iteration-count:1!important;
+    }
+    .hero-visual{transform:none!important;}
+    .hero::before,.cta-inner::after,.btn-glow::before,.hero h1::after,.visual-main-card::before{display:none!important;}
+}
+
+:root {
+    --v4-brand-a: #4f46c8;
+    --v4-brand-b: #0891b2;
+}
+/* 标题：品牌渐变，提升层级感（不支持 background-clip 时自动降级） */
+@supports (-webkit-background-clip: text) or (background-clip: text) {
+    .module-title-intro {
+        background-image: linear-gradient(100deg, var(--text-primary) 0%, var(--text-primary) 52%, var(--v4-brand-a) 88%, var(--v4-brand-b) 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        letter-spacing: .01em;
+    }
+}
+/* 卡片：悬浮反馈更清晰 */
+.product-card, .subject-card, .service-card, .ai-agent-card,
+.news-card, .j-card, .cert-card, .lm-card, .culture-card,
+.dl-log-card, .role-card, .card-login {
+    transition: transform .34s cubic-bezier(.2,.8,.2,1), box-shadow .34s ease, border-color .34s ease !important;
+}
+.product-card:hover, .subject-card:hover, .service-card:hover,
+.ai-agent-card:hover, .news-card:hover, .j-card:hover,
+.cert-card:hover, .lm-card:hover, .culture-card:hover,
+.dl-log-card:hover, .role-card:hover {
+    transform: none !important; /* 去掉上移，避免边缘 hover 反复触发导致渐变闪烁 */
+    box-shadow: 0 22px 48px rgba(79,70,200,.15), 0 8px 20px rgba(8,145,178,.10) !important;
+    border-color: rgba(79,70,200,.30) !important;
+}
+/* 按钮：悬停抬升 + 点击回弹 + 主按钮光泽扫过 */
+.btn, .me-send-btn, .back-top, .nav-tool-btn {
+    transition: transform .2s ease, box-shadow .28s ease, filter .28s ease, background-color .28s ease, border-color .28s ease !important;
+}
+.btn:hover, .me-send-btn:hover, .nav-tool-btn:hover { transform: translateY(-2px); }
+.btn:active, .me-send-btn:active, .nav-tool-btn:active { transform: translateY(0) scale(.975); }
+.btn-primary.btn-glow, .me-send-btn { position: relative; overflow: hidden; }
+.btn-primary.btn-glow::after, .me-send-btn::after {
+    content: ""; position: absolute; inset: 0 auto 0 -120%;
+    width: 55%; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.26), transparent);
+    transform: skewX(-20deg); transition: left .6s ease;
+}
+.btn-primary.btn-glow:hover::after, .me-send-btn:hover::after { left: 135%; }
+/* 键盘可访问性：清晰的焦点轮廓 */
+a:focus-visible, button:focus-visible, [role="button"]:focus-visible,
+input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--primary-light) !important;
+    outline-offset: 3px !important;
+    border-radius: 8px;
+}
+/* 选中文字与滚动条 */
+::selection { background: rgba(79,70,200,.22); color: var(--text-primary); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg-soft); }
+::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #a5b4fc, #67e8f9);
+    border-radius: 99px; border: 2px solid var(--bg-soft);
+}
+/* 移动端：确保点击区域 */
+@media (max-width: 768px) {
+    .nav-link, .nav-tool-btn, .navbar-toggler { min-height: 44px; }
+    .hero-actions .btn { min-height: 46px; }
+    .product-card:hover, .subject-card:hover, .service-card:hover,
+    .ai-agent-card:hover, .news-card:hover, .j-card:hover,
+    .cert-card:hover, .lm-card:hover, .culture-card:hover { transform: none !important; }
+}
+/* 卡片顶部渐变光带：保留 hover 高亮，只把超出圆角"漏出"的部分收进卡片内 */
+.product-card, .news-card, .cert-card, .subject-card,
+.agent-highlight, .agent-diff-col, .hw-feature {
+    overflow: hidden !important;
+}
+.product-card::before, .news-card::before, .cert-card::before, .subject-card::before,
+.agent-highlight::before, .agent-diff-col::before, .hw-feature::before {
+    display: block !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: 0 !important;
+    border-radius: 0 !important;
+}
+/* 删除大 CTA 横幅板块 */
+.cta-band { display: none !important; }
+/* 收紧首屏文案行高，让板块更紧凑 */
+.hero h1 { line-height: 1.08 !important; }
+.hero p.lead { line-height: 1.5 !important; }
+/* 首屏 hero 底部收紧，减少空白 */
+.hero { padding-bottom: 12px !important; }
+/* 去掉首屏 hero 随鼠标移动的渐变光晕 */
+.hero::before { display: none !important; }
+/* 愿景与使命板块上下留白缩小 */
+.vision.section-spacer { padding-top: 10px !important; padding-bottom: 10px !important; }
+/* 去掉首屏两个浮动提示卡片：作业批改完成 / 学情报告已生成 */
+.visual-float-card.visual-float-1,
+.visual-float-card.visual-float-2 {
+    display: none !important;
+}
+/* 无障碍：降低动效偏好时全部静态可见 */
+@media (prefers-reduced-motion: reduce) {
+    .fade-in-up, .fade-in-up.visible { opacity: 1 !important; transform: none !important; }
+    .btn-primary.btn-glow::after, .me-send-btn::after { display: none; }
+}
+
+/* ============ 0. 设计令牌：收敛为单一靛蓝 + 中性灰 ============ */
+:root {
+    --ui-brand: #4f46e5;
+    --ui-brand-hover: #4338ca;
+    --ui-brand-soft: #eef2ff;
+    --ui-ink: #111827;
+    --ui-ink-2: #374151;
+    --ui-muted: #6b7280;
+    --ui-line: #e8ebf0;
+    --ui-bg: #ffffff;
+    --ui-bg-soft: #f8fafc;
+    --ui-radius: 16px;
+    --ui-shadow: 0 1px 3px rgba(16,24,40,.04), 0 8px 24px -12px rgba(16,24,40,.10);
+}
+[data-theme="dark"] {
+    --ui-brand: #818cf8;
+    --ui-brand-hover: #a5b4fc;
+    --ui-brand-soft: rgba(129,140,248,.12);
+    --ui-ink: #f8fafc;
+    --ui-ink-2: #e2e8f0;
+    --ui-muted: #94a3b8;
+    --ui-line: rgba(255,255,255,.10);
+    --ui-bg: #0f172a;
+    --ui-bg-soft: #0b1220;
+    --ui-shadow: 0 8px 24px -12px rgba(0,0,0,.5);
+}
+
+/* ============ 1. 背景净化：去粒子 / 光晕 / 渐变底 ============ */
+#particles-canvas { display: none !important; }
+body::before, body::after { display: none !important; }
+body { background: var(--ui-bg) !important; }
+section[style*="background:var(--bg-soft)"], section[style*="background: var(--bg-soft)"] { background: var(--ui-bg-soft) !important; }
+
+/* ============ 2. 通用标题：全部回归实色，去掉文字渐变透明 ============ */
+.hero h1,
+.hero h1 .grad,
+.stat-num,
+.module-title-intro,
+.vision-title,
+.culture-headline,
+.ag-name,
+.agent-intro-lead b,
+.report-kpi.accent .report-kpi-num {
+    background: none !important;
+    background-image: none !important;
+    -webkit-background-clip: border-box !important;
+    background-clip: border-box !important;
+    -webkit-text-fill-color: var(--ui-ink) !important;
+    color: var(--ui-ink) !important;
+}
+.hero h1 { font-size: clamp(2.2rem, 4vw, 3.15rem) !important; font-weight: 800 !important; line-height: 1.16 !important; letter-spacing: -.03em !important; }
+.hero h1 .grad { color: var(--ui-brand) !important; -webkit-text-fill-color: var(--ui-brand) !important; }
+
+/* ============ 3. 区块节奏：统一留白，收紧过度 padding ============ */
+.section-spacer { padding-block: 4.25rem !important; }
+.module-title { margin-bottom: 2.6rem !important; }
+.module-title-intro { font-size: clamp(1.7rem, 2.6vw, 2.25rem) !important; font-weight: 800 !important; letter-spacing: -.02em !important; }
+.module-title-desc { font-size: 1rem !important; color: var(--ui-muted) !important; }
+
+/* ============ 4. 顶部公告：纯色简约（固定深色底，夜间模式也保持深底白字） ============ */
+.top-announce { background: #111827 !important; }
+[data-theme="dark"] .top-announce { background: #1e293b !important; }
+.top-announce-badge { background: rgba(255,255,255,.16) !important; }
+
+/* ============ 5. 导航：干净利落 ============ */
+.navbar { background: rgba(255,255,255,.9) !important; border-bottom: 1px solid var(--ui-line) !important; box-shadow: 0 1px 2px rgba(16,24,40,.03) !important; }
+[data-theme="dark"] .navbar { background: rgba(15,23,42,.9) !important; border-bottom-color: var(--ui-line) !important; }
+.nav-link { color: var(--ui-ink-2) !important; font-weight: 500 !important; }
+.nav-link:hover, .nav-link.active { color: var(--ui-brand) !important; }
+.nav-link::after { background: var(--ui-brand) !important; height: 2px !important; }
+.nav-cta-register { background: var(--ui-brand) !important; color: #fff !important; box-shadow: none !important; }
+.nav-cta-register::before { display: none !important; }
+.nav-cta-register:hover { background: var(--ui-brand-hover) !important; }
+.nav-tool-btn { border-radius: 8px !important; }
+
+/* ============ 6. Hero 重排：左文右卡，克制留白，去浮动 ============ */
+.hero { padding-block: 4.5rem 4rem !important; }
+.hero .row { --bs-gutter-x: 3.5rem; }
+.hero p.lead { font-size: 1.02rem !important; color: var(--ui-muted) !important; max-width: 520px !important; }
+.hero-badge { background: var(--ui-brand-soft) !important; border-color: transparent !important; color: var(--ui-brand) !important; font-weight: 600 !important; }
+.hero-actions { gap: 12px !important; margin-top: .4rem !important; }
+.btn-glow { border-radius: 10px !important; padding: .72rem 1.6rem !important; font-weight: 600 !important; letter-spacing: 0 !important; }
+.btn-glow::before { display: none !important; }
+.btn-primary.btn-glow { background: var(--ui-brand) !important; box-shadow: none !important; }
+.btn-primary.btn-glow:hover { background: var(--ui-brand-hover) !important; box-shadow: 0 6px 16px -8px rgba(79,70,229,.5) !important; }
+.btn-outline-light.btn-glow, .btn-outline-info.btn-glow { border: 1px solid var(--ui-line) !important; background: var(--ui-bg) !important; color: var(--ui-ink-2) !important; }
+.btn-outline-light.btn-glow:hover, .btn-outline-info.btn-glow:hover { border-color: var(--ui-brand) !important; color: var(--ui-brand) !important; background: var(--ui-brand-soft) !important; }
+.hero-visual { height: auto !important; min-height: 400px; }
+.hero-visual::before { display: none !important; }
+.visual-main-card { animation: none !important; border-radius: var(--ui-radius) !important; box-shadow: var(--ui-shadow) !important; border: 1px solid var(--ui-line) !important; max-width: 400px !important; }
+.visual-main-card::before { display: none !important; }
+.vmc-avatar { background: var(--ui-brand) !important; box-shadow: none !important; border-radius: 10px !important; }
+.vmc-live { background: var(--ui-bg-soft) !important; color: var(--ui-muted) !important; border: 1px solid var(--ui-line) !important; }
+.vmc-live::before { background: var(--ui-brand) !important; }
+.vmc-stat-num { color: var(--ui-ink) !important; font-size: 1.35rem !important; }
+.vmc-progress-fill { background: var(--ui-brand) !important; }
+.visual-float-card { animation: none !important; border-radius: 10px !important; box-shadow: var(--ui-shadow) !important; background: var(--ui-bg) !important; }
+
+/* ============ 7. 产品价值：保留原始样式（已按用户要求撤销覆盖） ============ */
+
+/* ============ 8. 愿景 / 视频 ============ */
+.vision-title { font-size: clamp(1.5rem, 2.4vw, 2rem) !important; font-weight: 800 !important; }
+.vision-desc { color: var(--ui-muted) !important; font-size: 1rem !important; }
+.vision-tagline .item { color: var(--ui-brand) !important; }
+.video-wrap { border-radius: var(--ui-radius) !important; overflow: hidden !important; box-shadow: var(--ui-shadow) !important; }
+
+/* ============ 9. 产品矩阵：一排 4 个紧凑卡（缩小尺寸） ============ */
+.product-matrix-grid { grid-template-columns: repeat(4, minmax(0,1fr)) !important; gap: 16px !important; }
+.product-card { border: 1px solid var(--ui-line) !important; border-radius: 14px !important; box-shadow: 0 1px 2px rgba(16,24,40,.04) !important; background: var(--ui-bg) !important; overflow: hidden !important; }
+.product-card::before { display: none !important; }
+.product-card-image { height: 130px !important; }
+.product-card-body { padding: 1.15rem 1.1rem 1.25rem !important; }
+.product-card-icon { background: var(--ui-brand-soft) !important; border-radius: 10px !important; color: var(--ui-brand) !important; }
+.product-card-title { font-size: 1rem !important; }
+.product-card-desc { font-size: .82rem !important; line-height: 1.55 !important; color: var(--ui-muted) !important; }
+.product-card-tags span { background: var(--ui-bg-soft) !important; border: 1px solid var(--ui-line) !important; color: var(--ui-muted) !important; border-radius: 6px !important; font-size: .72rem !important; }
+@media (max-width: 1100px) { .product-matrix-grid { grid-template-columns: repeat(2, minmax(0,1fr)) !important; } }
+@media (max-width: 640px) { .product-matrix-grid { grid-template-columns: 1fr !important; } }
+
+/* ============ 10. AI 学伴：一排 6 个紧凑小卡（恢复原版方形卡片，缩小尺寸） ============ */
+.ai-agents-grid { grid-template-columns: repeat(6, minmax(0,1fr)) !important; gap: 14px !important; }
+.ai-agent-card {
+    border: 1px solid var(--ui-line) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 1px 2px rgba(16,24,40,.04) !important;
+    padding: 1.1rem !important;
+    aspect-ratio: 1 / 1 !important;
+}
+/* 恢复原版的图片渐变遮罩+顶部彩条，保证白底宣传图上的文字可读 */
+.ai-agent-card::before { display: block !important; }
+.ai-agent-card::after { display: block !important; background: linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,.5) 60%, rgba(0,0,0,.82) 100%) !important; }
+.ai-agent-title { font-size: 1rem !important; }
+.ai-agent-tag { font-size: .68rem !important; margin-bottom: 8px !important; }
+.ai-agent-desc { font-size: .78rem !important; line-height: 1.5 !important; }
+@media (max-width: 1100px) { .ai-agents-grid { grid-template-columns: repeat(3, minmax(0,1fr)) !important; } }
+@media (max-width: 640px) { .ai-agents-grid { grid-template-columns: repeat(2, minmax(0,1fr)) !important; } }
+
+/* ============ 11. 用户评价：6 列 → 3 列 ============ */
+.eval-photos { grid-template-columns: repeat(3, minmax(0,1fr)) !important; gap: 18px !important; }
+@media (max-width: 900px) { .eval-photos { grid-template-columns: 1fr !important; } }
+
+/* ============ 12. 新闻卡片 ============ */
+.news-grid { gap: 20px !important; }
+.news-card { border: 1px solid var(--ui-line) !important; border-radius: var(--ui-radius) !important; box-shadow: var(--ui-shadow) !important; }
+.news-card-image { border-radius: 0 !important; height: 170px !important; }
+.news-card-title { font-size: 1rem !important; }
+.news-card-desc { font-size: .86rem !important; color: var(--ui-muted) !important; }
+
+/* ============ 13. 文化 / 保障 / 服务卡片 ============ */
+.culture-grid, .service-grid { gap: 18px !important; }
+.culture-card, .service-card { border: 1px solid var(--ui-line) !important; border-radius: var(--ui-radius) !important; box-shadow: none !important; }
+.culture-card::before { display: none !important; }
+.culture-icon { background: var(--ui-brand-soft) !important; border-radius: 10px !important; color: var(--ui-brand) !important; }
+.culture-title { font-size: 1.05rem !important; }
+.culture-desc { font-size: .9rem !important; color: var(--ui-muted) !important; }
+
+/* ============ 14. CTA 区块：纯色沉稳（固定深色底，夜间模式也保持深底白字） ============ */
+.cta-band { background: #111827 !important; border-radius: var(--ui-radius) !important; }
+[data-theme="dark"] .cta-band { background: #1e293b !important; }
+.cta-band::before, .cta-inner::after { display: none !important; }
+.cta-band *, .cta-band *::before, .cta-band *::after { animation: none !important; }
+/* CTA 内次要按钮改为描边白字，避免在深色底上用未定义的 ui-ink 造成隐形文字 */
+.cta-band .btn-outline-light.btn-glow { color: #fff !important; border-color: rgba(255,255,255,.45) !important; background: transparent !important; }
+.cta-band .btn-outline-light.btn-glow:hover { background: rgba(255,255,255,.12) !important; color: #fff !important; }
+/* 非 CTA 区的描边按钮仍走主题变量 */
+.btn-outline-light.btn-glow { color: var(--ui-ink) !important; }
+
+/* ============ 15. 页脚 ============ */
+.footer { border-top: 1px solid var(--ui-line) !important; }
+.footer a { color: var(--ui-muted) !important; }
+.footer a:hover { color: var(--ui-brand) !important; }
+
+/* ============ 16. 统一定位元素 ============ */
+.back-top { border-radius: 10px !important; box-shadow: var(--ui-shadow) !important; }
+.stat-num { font-size: clamp(2rem, 3.4vw, 2.8rem) !important; letter-spacing: -.03em !important; }
+
+/* ============ 17. 动效克制：保留入场淡入，去掉持续浮动/发光/流光 ============ */
+@keyframes floatY { 0%,100%{transform:translateY(0)} 50%{transform:translateY(0)} }
+.v3RingPulse, .v3BorderFlow, .v3GlowBreath, .v3Shine, .v3BtnFlow, .v3Sparkle, .v3ComposerSheen { animation: none !important; }
+.nav-cta-register::before { animation: none !important; }
+/* 去掉英雄区鼠标视差带来的持续位移，画面更稳 */
+.hero-visual { transform: none !important; transition: none !important; }
+.ai-agents-marquee-track { animation: none !important; }
+.me-composer { background: var(--ui-bg) !important; border: 1px solid var(--ui-line) !important; animation: none !important; }
+.me-composer::before { display: none !important; }
+.me-composer-inner { background: var(--ui-bg-soft) !important; }
+.me-composer-inner::after { display: none !important; }
+.me-composer .me-send-btn { background: var(--ui-brand) !important; animation: none !important; box-shadow: none !important; }
+.me-composer .me-send-btn::after { display: none !important; }
+.me-composer-icon { background: var(--ui-brand) !important; animation: none !important; }
+
+/* ==========================================================================
+   18. 大厂级排版精修：板块节奏 / 统一标题系统 / 卡片精致度
+   仅作用于通用板块，产品价值板块(.pv-*)、公告条、CTA 深色底、夜间修复均不动
+   ========================================================================== */
+
+/* 18.1 板块背景交替：白 / 浅灰形成呼吸节奏（用主题变量，昼夜自动适配） */
+section:has(#products), section:has(.product-matrix-grid) { background: var(--ui-bg) !important; }
+section:has(.ai-agents-grid) { background: var(--ui-bg-soft) !important; }
+.eval-section { background: var(--ui-bg) !important; }
+section:has(.news-grid) { background: var(--ui-bg) !important; }
+section:has(.culture-grid) { background: var(--ui-bg-soft) !important; }
+section:has(.service-grid) { background: var(--ui-bg) !important; }
+
+/* 18.2 统一留白节奏：所有通用板块充裕且一致 */
+.section-spacer, .eval-section { padding-block: 5.25rem !important; }
+@media (max-width: 768px) { .section-spacer, .eval-section { padding-block: 3.5rem !important; } }
+
+/* 18.3 统一标题系统：居中 / 字重字号层级 / 品牌色短线（去彩虹渐变模板感） */
+.module-title { text-align: center !important; margin-bottom: 3.25rem !important; }
+.module-title-intro {
+    font-size: clamp(1.9rem, 3vw, 2.5rem) !important;
+    font-weight: 800 !important;
+    letter-spacing: -.025em !important;
+    line-height: 1.18 !important;
+}
+.module-title-desc {
+    font-size: 1.02rem !important;
+    line-height: 1.75 !important;
+    color: var(--ui-muted) !important;
+    max-width: 720px !important;
+    margin-inline: auto !important;
+}
+.module-title::after {
+    width: 44px !important; height: 3px !important; border-radius: 3px !important;
+    background: linear-gradient(90deg, var(--ui-brand), #818cf8) !important;
+    margin: 1.35rem auto 0 !important; opacity: 1 !important;
+}
+/* 有 kicker 的板块：眉标同样收敛为品牌色、去循环动画 */
+.kicker { color: var(--ui-brand) !important; }
+.kicker-bar { background: var(--ui-brand) !important; animation: none !important; transform: scaleX(1.4) !important; }
+
+/* 18.4 卡片精致统一：细边框 / 轻阴影 / 克制 hover 抬升 */
+.product-card, .news-card, .culture-card, .service-card, .ai-agent-card, .eval-photo {
+    border: 1px solid var(--ui-line) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 1px 2px rgba(16,24,40,.04) !important;
+    transition: transform .3s cubic-bezier(.2,.7,.3,1), box-shadow .3s ease, border-color .3s ease !important;
+}
+.product-card:hover, .news-card:hover, .culture-card:hover, .service-card:hover, .ai-agent-card:hover {
+    transform: translateY(-4px) !important;
+    box-shadow: 0 16px 36px -14px rgba(16,24,40,.16) !important;
+    border-color: rgba(79,70,229,.42) !important;
+}
+[data-theme="dark"] .product-card:hover, [data-theme="dark"] .news-card:hover,
+[data-theme="dark"] .culture-card:hover, [data-theme="dark"] .service-card:hover,
+[data-theme="dark"] .ai-agent-card:hover { border-color: rgba(129,140,248,.55) !important; }
+.eval-photo-overlay { border-radius: 14px !important; }
+
+/* 18.5 数据板块：数字更有冲击力、标签更克制 */
+.stat-num { font-size: clamp(2.2rem, 4vw, 3.1rem) !important; font-weight: 800 !important; letter-spacing: -.04em !important; }
+.stat-label { color: var(--ui-muted) !important; font-size: .95rem !important; }
+.stats-tip { color: var(--ui-muted) !important; }
+
+/* 18.6 Hero 首屏：字号对比更聚焦、留白更从容 */
+.hero { padding-block: 5.5rem 4.5rem !important; }
+.hero p.lead { line-height: 1.7 !important; }
+.hero-badge { padding: .5rem 1rem !important; }
+
+/* 18.7 图片容器统一：产品卡图片更舒展 */
+.product-card-image { border-radius: 0 !important; }
+.news-card-image { border-radius: 0 !important; }
+
+/* ============ 19. 企业文化标题：去掉标题两侧横线 ============ */
+.culture-headline::before, .culture-headline::after { display: none !important; }
+
+/* ============ 20. 删除置顶公司新闻（师小智教学智慧 Agent） ============ */
+a.news-card[onclick*="openShixiaozhiAnnounce"] { display: none !important; }
+/* ============ 21. 眉标去横线并居中（企业文化 / 服务保障） ============ */
+.culture .kicker, .guarantee .kicker { justify-content: center !important; }
+.culture .kicker-bar, .guarantee .kicker-bar { display: none !important; }
+
+#fx-fireworks-canvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    z-index: 9998; pointer-events: none; opacity: 0;
+    transition: opacity .25s ease;
+}
+#fx-fireworks-canvas.active { opacity: 1; }
+.fx-ripple {
+    position: absolute; border-radius: 50%; pointer-events: none;
+    background: rgba(79,70,229,.28); transform: translate(-50%,-50%) scale(0);
+    animation: fx-ripple .6s cubic-bezier(.2,.7,.3,1) forwards;
+}
+@keyframes fx-ripple { to { transform: translate(-50%,-50%) scale(1); opacity: 0; } }
+
+/* ============ 1. 外壳：玻璃拟态 + 极淡顶高光 ============ */
+.navbar.navbar {
+    background-color: rgba(255, 255, 255, 0.9) !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border-bottom: 1px solid #e8ebf0 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(16, 24, 40, 0.03) !important;
+    z-index: 1000 !important;
+    padding: 0.8rem 0 !important;
+    position: sticky !important;
+    top: 0;
+    min-height: 0 !important;
+    transition: padding 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+                background-color 0.3s ease,
+                box-shadow 0.3s ease,
+                border-color 0.3s ease !important;
+}
+.navbar.navbar.scrolled {
+    background-color: rgba(255, 255, 255, 0.92) !important;
+    border-bottom-color: #e2e7f0 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 20px -12px rgba(16, 24, 40, 0.18) !important;
+    padding: 0.5rem 0 !important;
+}
+[data-theme="dark"] .navbar.navbar {
+    background-color: rgba(15, 23, 42, 0.9) !important;
+    background-image: none !important;
+    border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.3) !important;
+}
+[data-theme="dark"] .navbar.navbar.scrolled {
+    background-color: rgba(15, 23, 42, 0.92) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px -14px rgba(0, 0, 0, 0.7) !important;
+}
+/* ============ 2. 容器与 logo ============ */
+.navbar.navbar > .container {
+    max-width: 1320px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex: 0 1 1320px !important;
+    flex-wrap: nowrap !important;
+    gap: normal !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    padding-left: 12px;
+    padding-right: 12px;
+}
+.navbar-brand.navbar-brand {
+    display: block !important;
+    flex-shrink: 0;
+    padding: 5px 0 !important;
+    height: 50px;
+}
+.navbar-brand.navbar-brand img {
+    height: 40px !important;
+    width: auto;
+    display: block;
+    border-radius: 6px;
+    box-shadow: 0 3px 10px rgba(102, 126, 234, 0.12);
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+.navbar-brand.navbar-brand:hover img {
+    transform: scale(1.04);
+    box-shadow: 0 6px 16px rgba(79, 70, 229, 0.22);
+}
+/* 暗色：logo 为透明底深色图形，需加浅色垫底，否则在深底上几乎不可见 */
+[data-theme="dark"] .navbar-brand.navbar-brand img {
+    background-color: #edf2fb;
+    border-radius: 6px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+}
+[data-theme="dark"] .navbar-brand.navbar-brand:hover img {
+    box-shadow: 0 6px 18px rgba(129, 140, 248, 0.3);
+}
+/* ============ 3. 三段式布局 ============ */
+@media (min-width: 1200px) {
+    .navbar-collapse.navbar-collapse {
+        display: flex !important;
+        flex: 1 1 auto;
+        align-items: center;
+        padding: 0;
+    }
+    .nav-area.nav-area {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        padding: 0;
+    }
+    .nav-area > .navbar-nav.navbar-nav {
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap;
+        justify-content: space-evenly !important;
+        align-items: center;
+        gap: 0 !important;
+        list-style: none;
+        margin: 0;
+        padding: 0 3.2px !important;
+    }
+    .nav-area > .navbar-ops.navbar-ops {
+        flex: 0 0 auto;
+        display: flex !important;
+        justify-content: flex-end;
+        align-items: center;
+        gap: .4rem !important;
+        margin-left: .5rem;
+        min-width: max-content;
+        animation: none !important;
+    }
+}
+/* ============ 4. 菜单项：柔和药丸态（hover 淡染 / 当前页品牌色） ============ */
+.nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item {
+    position: relative;
+    list-style: none;
+}
+.nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link {
+    display: block;
+    align-items: normal;
+    text-align: start;
+    font-size: .9rem !important;
+    font-weight: 500 !important;
+    letter-spacing: .1px;
+    padding: .5rem .55rem !important;
+    border-radius: 8px;
+    color: #374151 !important;
+    text-decoration: none !important;
+    white-space: nowrap;
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none;
+    transition: color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+/* 去掉旧的下划线指示条，改用整块药丸态，视觉更干净 */
+.nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link::after {
+    display: none !important;
+}
+.nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link:hover {
+    color: #4f46e5 !important;
+    background-color: rgba(79, 70, 229, 0.055) !important;
+}
+/* 当前页：品牌淡底 + 细内描边 + 加粗，比下划线更明确 */
+.nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.active,
+.nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.nav-current {
+    color: #4f46e5 !important;
+    font-weight: 600 !important;
+    background-color: rgba(79, 70, 229, 0.1) !important;
+    box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.16);
+}
+/* hover 与当前页叠加时取同一档（否则首页首项 hover 会比内页更深，三页不一致） */
+.nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.active:hover,
+.nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.nav-current:hover {
+    color: #4f46e5 !important;
+    background-color: rgba(79, 70, 229, 0.1) !important;
+    box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.16);
+}
+/* 暗色对应值（内页自身 --text-* 变量暗色值与首页不同，必须硬编码才一致） */
+[data-theme="dark"] .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link {
+    color: #e2e8f0 !important;
+    font-weight: 600 !important;
+}
+[data-theme="dark"] .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link:hover {
+    color: #e0e7ff !important;
+    background-color: rgba(129, 140, 248, 0.12) !important;
+}
+[data-theme="dark"] .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.active,
+[data-theme="dark"] .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.nav-current {
+    color: #a5b4fc !important;
+    background-color: rgba(129, 140, 248, 0.16) !important;
+    box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.28);
+}
+[data-theme="dark"] .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.active:hover,
+[data-theme="dark"] .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.nav-current:hover {
+    color: #c7d2fe !important;
+    background-color: rgba(129, 140, 248, 0.16) !important;
+    box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.28);
+}
+/* ============ 5. 右侧工具按钮（主题 / 中英） ============ */
+.navbar-ops .nav-tool-btn.nav-tool-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-default);
+    background-color: var(--surface) !important;
+    background-image: none !important;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 0.92rem;
+    box-shadow: none;
+    overflow: hidden;
+    transition: color 0.18s ease, background-color 0.18s ease,
+                border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease !important;
+}
+.navbar-ops .nav-tool-btn.nav-tool-btn:hover {
+    color: #4f46e5;
+    background-color: #ffffff !important;
+    border-color: rgba(79, 70, 229, 0.35);
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.08) !important;
+    transform: translateY(-1px);
+}
+.navbar-ops .nav-tool-btn.nav-tool-btn:active { transform: translateY(0); }
+.navbar-ops .nav-tool-btn.nav-tool-btn:focus-visible {
+    outline: 2px solid rgba(79, 70, 229, 0.55);
+    outline-offset: 2px;
+}
+[data-theme="dark"] .navbar-ops .nav-tool-btn.nav-tool-btn {
+    color: #c2ccdd;
+    background-color: rgba(255, 255, 255, 0.04) !important;
+    border-color: rgba(255, 255, 255, 0.1);
+}
+[data-theme="dark"] .navbar-ops .nav-tool-btn.nav-tool-btn:hover {
+    color: #e0e7ff;
+    background-color: rgba(129, 140, 248, 0.12) !important;
+    border-color: rgba(129, 140, 248, 0.45);
+    box-shadow: 0 0 0 4px rgba(129, 140, 248, 0.14) !important;
+}
+.navbar-ops .nav-lang-btn.nav-lang-btn {
+    width: auto;
+    padding: 0 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}
+/* ============ 6. 登录 / 免费注册 ============ */
+.navbar-ops .nav-cta-login.nav-cta-login {
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+    padding: 0.5rem 1.4rem !important;
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: #0f172a !important;
+    text-decoration: none;
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none;
+    transition: color 0.18s ease, background-color 0.18s ease,
+                border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease !important;
+}
+.navbar-ops .nav-cta-login.nav-cta-login:hover {
+    color: #4f46e5 !important;
+    background-color: #ffffff !important;
+    border-color: rgba(79, 70, 229, 0.45);
+    box-shadow: 0 2px 10px -4px rgba(79, 70, 229, 0.3);
+    transform: translateY(-1px);
+}
+.navbar-ops .nav-cta-login.nav-cta-login:active { transform: translateY(0); }
+.navbar-ops .nav-cta-login.nav-cta-login::after { display: none !important; }
+[data-theme="dark"] .navbar-ops .nav-cta-login.nav-cta-login { color: #f8fafc !important; }
+[data-theme="dark"] .navbar-ops .nav-cta-login.nav-cta-login:hover {
+    color: #e0e7ff !important;
+    background-color: rgba(129, 140, 248, 0.1) !important;
+    border-color: rgba(129, 140, 248, 0.45);
+    box-shadow: 0 2px 10px -4px rgba(129, 140, 248, 0.35);
+}
+/* 注册：底色仍为品牌纯色（保证 computed backgroundColor 稳定），渐变走 background-image */
+.navbar-ops .nav-cta-register.nav-cta-register {
+    background-color: #4f46e5 !important;
+    background-image: linear-gradient(135deg, #6366f1 0%, #4f46e5 60%, #4338ca 100%) !important;
+    border: 0 !important;
+    border-radius: 8px;
+    padding: 0.5rem 1.4rem !important;
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: #fff !important;
+    text-decoration: none;
+    position: relative;
+    box-shadow: 0 2px 10px -3px rgba(79, 70, 229, 0.45) !important;
+    transition: background-image 0.2s ease, background-color 0.2s ease,
+                box-shadow 0.2s ease, transform 0.2s ease !important;
+}
+.navbar-ops .nav-cta-register.nav-cta-register:hover {
+    background-color: #4338ca !important;
+    background-image: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%) !important;
+    color: #fff !important;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px -8px rgba(79, 70, 229, 0.65) !important;
+}
+.navbar-ops .nav-cta-register.nav-cta-register:active { transform: translateY(0); }
+.navbar-ops .nav-cta-register.nav-cta-register::after,
+.navbar-ops .nav-cta-register.nav-cta-register::before { display: none !important; }
+[data-theme="dark"] .navbar-ops .nav-cta-register.nav-cta-register {
+    background-color: #818cf8 !important;
+    background-image: linear-gradient(135deg, #a5b4fc 0%, #818cf8 60%, #6366f1 100%) !important;
+    box-shadow: 0 2px 12px -4px rgba(129, 140, 248, 0.55) !important;
+}
+[data-theme="dark"] .navbar-ops .nav-cta-register.nav-cta-register:hover {
+    background-color: #a5b4fc !important;
+    background-image: linear-gradient(135deg, #c7d2fe 0%, #a5b4fc 100%) !important;
+    box-shadow: 0 8px 22px -8px rgba(129, 140, 248, 0.7) !important;
+}
+/* 已登录：管理控制台 / 退出登录 */
+.navbar-ops .nav-cta-logout.nav-cta-logout {
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #f87171;
+    border-radius: 8px;
+    padding: 0.5rem 1.15rem !important;
+    font-weight: 600;
+    font-size: 0.9rem;
+    text-decoration: none;
+    background-color: transparent !important;
+    transition: color 0.18s ease, background-color 0.18s ease,
+                border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+.navbar-ops .nav-cta-logout.nav-cta-logout:hover {
+    background-color: rgba(239, 68, 68, 0.1) !important;
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #ef4444;
+    box-shadow: 0 2px 10px -4px rgba(239, 68, 68, 0.3);
+}
+/* ============ 7. 汉堡按钮 ============ */
+.navbar-toggler.navbar-toggler {
+    display: none;
+    background-color: transparent !important;
+    border: 0 !important;
+    padding: 6px;
+    cursor: pointer;
+}
+.navbar-toggler-icon.navbar-toggler-icon {
+    width: 22px;
+    height: 22px;
+    display: block;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(15,23,42,0.85)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 22px 22px;
+}
+[data-theme="dark"] .navbar-toggler-icon.navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(248,250,252,0.9)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+}
+/* ============ 8. 平板 / 手机：折叠抽屉（逐条对齐首页） ============ */
+@media (max-width: 1199.98px) {
+    .navbar.navbar, .navbar.navbar.scrolled { padding-block: 0.45rem !important; }
+    .navbar.navbar > .container {
+        justify-content: space-between !important;
+        position: relative;
+        /* 移动端恢复换行：折叠区才能独占一行铺满（否则被 nowrap 压成 201px） */
+        flex-wrap: wrap !important;
+        flex: 0 1 auto !important;
+        max-width: none !important;
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+    .navbar-brand.navbar-brand img { height: 36px !important; }
+    .navbar-toggler.navbar-toggler {
+        display: block !important;
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
+        padding: 0.35rem;
+        background-color: var(--surface) !important;
+        border: 0 !important;
+        border-radius: 8px !important;
+        color: var(--text-primary);
+        order: 0;
+        font-size: 20px;
+        line-height: 20px;
+        transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease !important;
+    }
+    .navbar-toggler.navbar-toggler:hover { background-color: var(--surface-hover) !important; transform: translateY(-1px); }
+    .navbar-toggler.navbar-toggler:active { transform: translateY(0); }
+    .navbar-toggler.navbar-toggler:focus { outline: none; box-shadow: none; }
+    .navbar-toggler.navbar-toggler:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 2px; }
+    /* 抽屉为文档流内展开（与首页一致：撑高导航，而非绝对定位悬浮层） */
+    .navbar-collapse.navbar-collapse {
+        display: none !important;
+        flex-basis: 100%;
+        padding: 0 !important;
+        background-color: transparent !important;
+        background-image: none !important;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        border-bottom: 0 !important;
+        box-shadow: none !important;
+        max-height: calc(100vh - 64px);
+        max-height: calc(100dvh - 64px);
+    }
+    .navbar-collapse.navbar-collapse.show {
+        display: block !important;
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+    }
+    .nav-area.nav-area { padding-block: 0.7rem 0.35rem; }
+    .nav-area > .navbar-nav.navbar-nav {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.35rem !important;
+        justify-content: stretch;
+    }
+    .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0.55rem 0.75rem !important;
+        white-space: normal;
+        background-color: var(--surface) !important;
+        line-height: 1.35;
+        font-size: 0.94rem !important;
+        box-shadow: none !important;
+    }
+    .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link:hover {
+        background-color: var(--surface-hover) !important;
+        color: #4f46e5 !important;
+    }
+    .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.active,
+    .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link.nav-current {
+        background-color: var(--surface-hover) !important;
+    }
+    .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link::after { display: none !important; }
+    .nav-area > .navbar-ops.navbar-ops {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem !important;
+        margin: 0.75rem 0 0;
+        padding: 0.75rem 0 0;
+        border-top: 1px solid var(--border-subtle);
+    }
+    .navbar-ops > a, .navbar-ops > button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        overflow-y: hidden;
+    }
+    /* 移动端取消 hover 位移，避免触屏残留态 */
+    .nav-area > .navbar-nav.navbar-nav > .nav-item.nav-item > .nav-link.nav-link:hover,
+    .navbar-ops .nav-tool-btn.nav-tool-btn:hover,
+    .navbar-ops .nav-cta-login.nav-cta-login:hover,
+    .navbar-ops .nav-cta-register.nav-cta-register:hover,
+    .navbar-toggler.navbar-toggler:hover { transform: none; }
+    /* 首页 navbar 在移动端为 wrap 且 min-height auto */
+    .navbar.navbar { min-height: auto !important; flex-wrap: wrap !important; }
+}
+/* 尊重「减少动效」偏好 */
+@media (prefers-reduced-motion: reduce) {
+    .navbar-brand.navbar-brand img,
+    .navbar-ops .nav-tool-btn.nav-tool-btn,
+    .navbar-ops .nav-cta-login.nav-cta-login,
+    .navbar-ops .nav-cta-register.nav-cta-register { transition: none !important; }
+    .navbar-brand.navbar-brand:hover img,
+    .navbar-ops .nav-tool-btn.nav-tool-btn:hover,
+    .navbar-ops .nav-cta-login.nav-cta-login:hover,
+    .navbar-ops .nav-cta-register.nav-cta-register:hover { transform: none; }
+}
+
+@media (max-width: 900px), (prefers-reduced-motion: reduce) {
+    .navbar.navbar {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        background-color: var(--navbar-bg-scrolled) !important;
+    }
+}
+
+/* ============================================================
+   首页 Hero 视频背景层 · 向下渐变
+   ------------------------------------------------------------
+   把首页介绍视频（promo_2026.mp4）铺在 hero 首屏背景上，
+   顶部保留视频画面，向下渐隐到完全透明，让 hero 与下方区块
+   自然衔接，而不是硬切。
+
+   为什么用 mask 而不是实色遮罩：
+   页面根有 fixed 的 radial-gradient 发光层（--bg-glow-1/2），
+   各区块背景是透明的，靠发光透出来。如果遮罩用实色（白 / #0a0f1e）
+   填到 hero 底部，就会把这层发光盖住，hero 变成"不透明"，
+   与下方透明区块形成 8~11 的亮度硬跳。
+   改成 mask 渐隐：视频在底部完全消失 → hero 恢复成原来的透明底 →
+   发光自然透出 → 与下方区块零接缝。实测接缝差 0.0。
+   ============================================================ */
+
+/* ---------- 1. hero 容器：建立层叠上下文 ---------- */
+/* overflow:hidden 与原 .hero 一致，同时负责裁掉视频的 1.03 倍放大外溢。
+   注意右侧浮动卡片有 right:-6px 外探，原本就被 .hero 裁切，这里不改变该行为。 */
+.hero.hero-bg-video {
+    position: relative;
+    isolation: isolate;               /* 防止子元素 z-index 溢出到页面 */
+    overflow: hidden;
+}
+
+/* ---------- 2. 视频层 ---------- */
+/* 渐隐挂在这一层（而不是 video）：容器高度 == hero 高度，
+   百分比才与 hero 边界精确对齐，底部才能刚好归零。 */
+.hero.hero-bg-video > .hero-bg-media {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+
+    /* 上下都渐隐：顶部在导航栏下沿归零（否则是一条硬切线），
+       底部在 hero 底缘归零（与下方透明区块无缝） */
+    -webkit-mask-image: linear-gradient(180deg,
+        rgba(0, 0, 0, 0)    0%,
+        rgba(0, 0, 0, .60)  6%,
+        rgba(0, 0, 0, .96) 14%,
+        rgba(0, 0, 0, .94) 26%,
+        rgba(0, 0, 0, .86) 40%,
+        rgba(0, 0, 0, .70) 54%,
+        rgba(0, 0, 0, .48) 68%,
+        rgba(0, 0, 0, .28) 80%,
+        rgba(0, 0, 0, .12) 90%,
+        rgba(0, 0, 0, .03) 96%,
+        rgba(0, 0, 0, 0)   100%);
+    mask-image: linear-gradient(180deg,
+        rgba(0, 0, 0, 0)    0%,
+        rgba(0, 0, 0, .60)  6%,
+        rgba(0, 0, 0, .96) 14%,
+        rgba(0, 0, 0, .94) 26%,
+        rgba(0, 0, 0, .86) 40%,
+        rgba(0, 0, 0, .70) 54%,
+        rgba(0, 0, 0, .48) 68%,
+        rgba(0, 0, 0, .28) 80%,
+        rgba(0, 0, 0, .12) 90%,
+        rgba(0, 0, 0, .03) 96%,
+        rgba(0, 0, 0, 0)   100%);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+}
+
+.hero.hero-bg-video > .hero-bg-media video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 38%;      /* 视频主体偏中上，避免裁掉关键画面 */
+
+    /* 亮色：作为淡淡一层质地，细节弱化但不至于看不见 */
+    opacity: .92;
+    filter: saturate(1.35) contrast(1.10) blur(0.6px) brightness(1.0);
+    transform: scale(1.03);           /* 模糊边缘不留白边（外溢由上层裁掉） */
+}
+
+/* ---------- 3. 柔化叠层（不填实色，只压对比） ---------- */
+/* 视频均值亮度 ~201 偏亮，直接垫在深色标题下会互相干扰。
+   这里用一层"半透明白"轻微雾化，但底部同样渐隐到 0，
+   不会挡住页面发光 */
+.hero.hero-bg-video > .hero-bg-media::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(180deg,
+        rgba(255, 255, 255, 0.08) 0%,
+        rgba(255, 255, 255, 0.10) 30%,
+        rgba(255, 255, 255, 0.06) 62%,
+        rgba(255, 255, 255, 0.02) 84%,
+        rgba(255, 255, 255, 0)   100%);
+}
+
+/* ---------- 4. 内容层提升 ---------- */
+.hero.hero-bg-video > .container {
+    position: relative;
+    z-index: 2;
+}
+
+/* 文字区加淡晕，保证深色标题落在任何视频帧上都清晰
+   实测亮色下 h1 区被视频压暗 20.8（202.8→182.0），文字与底色的
+   局部对比被拉低；这里把晕加浓一点，把文字底抬回接近原亮度。 */
+.hero.hero-bg-video .hero-left {
+    position: relative;
+}
+.hero.hero-bg-video .hero-left::before {
+    content: '';
+    position: absolute;
+    inset: -40px -56px -40px -64px;
+    z-index: -1;
+    border-radius: 40px;
+    background: radial-gradient(ellipse 72% 78% at 40% 44%,
+                rgba(255, 255, 255, 0.92) 0%,
+                rgba(255, 255, 255, 0.80) 38%,
+                rgba(255, 255, 255, 0.52) 66%,
+                rgba(255, 255, 255, 0) 100%);
+    pointer-events: none;
+}
+
+/* 右侧 AI 卡片：视频背景下需更实的底，避免与画面互相干扰 */
+/* 亮色卡片原本是不透明 --bg-card(#fff)，露出视频会变成"半透明玻璃"，
+   实测卡片区亮度被压 24.7（250.4→225.7），卡内深色数字对比随之下降。
+   这里用 .965 近乎不透明，既挡住视频又保留一点点通透感。 */
+.hero.hero-bg-video .visual-main-card {
+    background: rgba(255, 255, 255, .965) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    border-color: rgba(15, 23, 42, .10) !important;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18),
+                inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+/* 两张浮动小卡同理 */
+.hero.hero-bg-video .visual-float-card {
+    background: rgba(255, 255, 255, .95) !important;
+}
+
+/* ---------- 5. 暗色模式 ---------- */
+[data-theme="dark"] .hero.hero-bg-video > .hero-bg-media video {
+    opacity: .78;
+    filter: saturate(1.1) brightness(.70) contrast(1.12) blur(1px);
+}

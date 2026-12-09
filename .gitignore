@@ -1,0 +1,19 @@
+# 运行时产物
+node_modules/
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# 未引用的站点镜像副本（与 public/images 重复，体积约 9MB）
+public/site/
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 临时脚本产物
+served_theme.css
