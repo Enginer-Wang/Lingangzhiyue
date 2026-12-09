@@ -60,7 +60,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log('智鉴琢 Smarviso 本地还原版已启动:');
+  console.log('临港慧批 · AI 智慧批改系统已启动:');
   console.log(`  http://${HOST}:${PORT}/`);
   console.log('  演示账号: teacher / student / parent / admin （密码均为 123456）');
 });
