@@ -13,6 +13,7 @@ const parentAnalysis = require('./parent_analysis');
 const schedule = require('./schedule');
 const aiChat = require('./ai_chat');
 const parentAi = require('./parent_ai');
+const sysAdmin = require('./sys_admin');
 const aiViews = require('./views/ai_views');
 const scanViews = require('./views/scan_views');
 const crud = require('./crud');
@@ -116,6 +117,11 @@ async function handle(req, res, pathname, url) {
     await handleParent(req, res, pathname, url, user);
     return;
   }
+  if (pathname.startsWith('/sys_admin')) {
+    if (!requireRole(res, user, 'sysadmin')) return;
+    await handleSysAdmin(req, res, pathname, url, user);
+    return;
+  }
   if (pathname.startsWith('/school_admin')) {
     if (!requireRole(res, user, 'admin')) return;
     await handleAdmin(req, res, pathname, user);
@@ -131,8 +137,10 @@ async function handle(req, res, pathname, url) {
   html(res, notFound(), 404);
 }
 
+function isAdminRole(u) { return !!u && (u.role === 'admin' || u.role === 'sysadmin'); }
+
 function requireRole(res, user, role) {
-  if (user && user.role === role) return true;
+  if (user && (user.role === role || (role === 'admin' && user.role === 'sysadmin'))) return true;
   redirect(res, '/login');
   return false;
 }
@@ -260,13 +268,33 @@ async function handleParent(req, res, pathname, url, user) {
   html(res, notFound('家长端建设中…'), 200);
 }
 
+
+async function handleSysAdmin(req, res, pathname, url, user) {
+  const v = loadView('sys_admin');
+  if (pathname === '/sys_admin/ai_settings') {
+    const adminView = require('./views/admin');
+    html(res, adminView.adminAiSettings(user));
+    return;
+  }
+  if (v && typeof v.renderPage === 'function') {
+    const out = v.renderPage(user, pathname);
+    if (out) { html(res, out); return; }
+  }
+  html(res, notFound(), 404);
+}
+
 async function handleAdmin(req, res, pathname, user) {
+  if (pathname === '/school_admin/ai_settings') {
+    if (user && user.role === 'sysadmin') { redirect(res, '/sys_admin/ai_settings'); return; }
+    html(res, notFound('AI API 设置已移至系统管理员端'), 403);
+    return;
+  }
   const v = loadView('admin');
   if (v && typeof v.renderPage === 'function') {
     const out = v.renderPage(user, pathname);
     if (out) { html(res, out); return; }
   }
-  html(res, notFound('学校管理员端建设中…'), 200);
+  html(res, notFound('页面不存在'), 404);
 }
 
 async function handleApi(req, res, pathname, url) {
@@ -329,14 +357,14 @@ async function handleApi(req, res, pathname, url) {
     }
     case '/api/invite/create': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '请先登录管理员账号' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '请先登录管理员账号' }); return; }
       const jb = await parseJsonBody(req);
       api.handleInviteCreate(req, res, jb, user);
       return;
     }
     case '/api/invite/disable': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '请先登录管理员账号' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '请先登录管理员账号' }); return; }
       const jb = await parseJsonBody(req);
       api.handleInviteDisable(req, res, jb, user);
       return;
@@ -416,28 +444,64 @@ async function handleApi(req, res, pathname, url) {
       aiChat.handleConversationDelete(req, res, await parseJsonBody(req), user);
       return;
     }
+    case '/api/sys/school/save': {
+      const user = getUser(req);
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      sysAdmin.handleSchoolSave(req, res, await parseJsonBody(req));
+      return;
+    }
+    case '/api/sys/school/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      sysAdmin.handleSchoolDelete(req, res, await parseJsonBody(req));
+      return;
+    }
+    case '/api/sys/school/balance': {
+      const user = getUser(req);
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      sysAdmin.handleSchoolBalance(req, res, await parseJsonBody(req));
+      return;
+    }
+    case '/api/sys/school_admin/save': {
+      const user = getUser(req);
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      sysAdmin.handleSchoolAdminSave(req, res, await parseJsonBody(req));
+      return;
+    }
+    case '/api/sys/school_admin/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      sysAdmin.handleSchoolAdminDelete(req, res, await parseJsonBody(req));
+      return;
+    }
+    case '/api/sys/reset-password': {
+      const user = getUser(req);
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      sysAdmin.handleResetPassword(req, res, await parseJsonBody(req));
+      return;
+    }
     case '/api/admin/banner/save': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleBannerSave(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/admin/import-students': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleStudentImport(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/admin/dashboard-stats': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       const { getDashboardStats } = require('./admin_stats');
       json(res, 200, { success: true, stats: getDashboardStats() });
       return;
     }
     case '/api/admin/banner/delete': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleBannerDelete(req, res, await parseJsonBody(req), user);
       return;
     }
@@ -467,55 +531,55 @@ async function handleApi(req, res, pathname, url) {
     }
     case '/api/student/add': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleStudentAdd(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/teacher/add': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleTeacherAdd(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/class/add': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleClassAdd(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/student/update': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleStudentUpdate(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/student/delete': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleStudentDelete(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/teacher/update': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleTeacherUpdate(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/teacher/delete': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleTeacherDelete(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/class/update': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleClassUpdate(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/class/delete': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleClassDelete(req, res, await parseJsonBody(req), user);
       return;
     }
@@ -563,49 +627,49 @@ async function handleApi(req, res, pathname, url) {
     }
     case '/api/subject/add': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleSubjectAdd(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/subject/delete': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleSubjectDelete(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/school/update': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleSchoolUpdate(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/settings/save': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || !isAdminRole(user)) { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleSettingsSave(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/admin/ai-settings': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
       aiAdmin.handleGet(req, res);
       return;
     }
     case '/api/admin/ai-settings/save': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
       await aiAdmin.handleSave(req, res, await parseJsonBody(req));
       return;
     }
     case '/api/admin/ai-settings/test': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
       await aiAdmin.handleTest(req, res);
       return;
     }
     case '/api/admin/ai-settings/balance': {
       const user = getUser(req);
-      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      if (!user || user.role !== 'sysadmin') { json(res, 401, { success: false, error: '无权限' }); return; }
       await aiAdmin.handleBalance(req, res);
       return;
     }

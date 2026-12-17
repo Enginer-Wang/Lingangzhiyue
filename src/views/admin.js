@@ -596,7 +596,7 @@ function adminAiSettings(user) {
 })();
 </script>`;
 
-  return pageShell({ user, role: 'admin', title: 'AI API 设置', active: 'ai_settings', body, extraJs });
+  return pageShell({ user, role: (user && user.role === 'sysadmin') ? 'sysadmin' : 'admin', title: 'AI API 设置', active: 'ai_settings', body, extraJs });
 }
 
 function renderPage(user, pathname) {
@@ -613,7 +613,6 @@ function renderPage(user, pathname) {
     case '/school_admin/subjects': return adminSubjects(user);
     case '/school_admin/school': return adminSchool(user);
     case '/school_admin/settings': return adminSettings(user);
-    case '/school_admin/ai_settings': return adminAiSettings(user);
     default: return null;
   }
 }

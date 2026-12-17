@@ -59,7 +59,7 @@
 旧的学生端链接（`/student/*`）会 302 跳转到家长端对应页面；学生账号登录会被拒绝并提示使用家长账号。
 
 ### 学校管理端
-数据概览（折线图 / 饼图 / 三维 3D 柱状图）· 学生管理（增删改查）· 班级管理（增删改查）· 教师管理（增删改查）· 学科管理 · 学校管理 · **AI API 设置** · 数据导入 · Banner 图设置 · 费用管理（真实用量计费）· 消息通知 · 系统设置 · 个人中心
+数据概览（折线图 / 饼图 / 三维 3D 柱状图）· 学生管理（增删改查）· 班级管理（增删改查）· 教师管理（增删改查）· 学科管理 · 学校管理 · 数据导入 · Banner 图设置 · 费用管理（真实用量计费）· 消息通知 · 系统设置 · 个人中心
 
 - **数据概览动态图表**：作业批改趋势（近 12 个月折线图：作业提交 + 考试次数）、用户活跃度（近 7 天折线图：登录去重活跃用户 + 当日提交）、批改状态分布饼图、用户角色分布饼图、各班级学生数三维 3D 柱状图、费用使用情况（套餐总额 / 累计消耗 / 本月消耗 / 余额）；每 30 秒自动刷新 KPI，支持「刷新数据」。数据来自 `src/admin_stats.js` 的实时聚合，接口 `POST /api/admin/dashboard-stats`。
 - **学生 / 教师 / 班级 CRUD**：新增、编辑（弹窗回填）、删除（含关联数据清理 / 约束提示：班级有学生、教师有作业时不允许删除）
@@ -67,8 +67,25 @@
   - 教师：`/api/teacher/add` `/api/teacher/update` `/api/teacher/delete`
   - 班级：`/api/class/add` `/api/class/update` `/api/class/delete`
 
-#### AI API 设置（`/school_admin/ai_settings`）
-管理员可在此页面：
+## 系统管理员端（system / 123456）
+
+系统管理员角色 `sysadmin`，账号 **system / 123456**，入口 `/sys_admin/dashboard`。
+
+| 模块 | 路由 | 说明 |
+|---|---|---|
+| 系统总览 | `/sys_admin/dashboard` | 学校数 / 用户总数 / 学校管理员数 / 余额合计；角色分布饼图、各校学生数 3D 图、学校列表 |
+| 学校管理 | `/sys_admin/schools` | 学校增删改查：名称、代码、联系人、余额、状态（正常 / 停用）；有用户的学校禁止删除 |
+| 学校管理员 | `/sys_admin/school_admins` | 学校管理员账号增删改查、重置密码为 123456 |
+| 费用与余额 | `/sys_admin/finance` | 各学校余额一览；充值 / 扣减（`/api/sys/school/balance`）；估算消耗 |
+| AI API 设置 | `/sys_admin/ai_settings` | 由学校管理员端迁移至此，仅系统管理员可访问 |
+| 个人中心 | `/sys_admin/profile` | 账号信息 / 退出登录 |
+
+系统管理员同时拥有**学校端全部页面与接口权限**（`requireRole` 对 sysadmin 放行 `/school_admin/*`、`isAdminRole` 放行管理接口）。
+
+API：`/api/sys/school/save|delete|balance`、`/api/sys/school_admin/save|delete`、`/api/sys/reset-password`、`/api/admin/ai-settings*`（仅 sysadmin）。
+
+### AI API 设置（`/sys_admin/ai_settings`）
+系统管理员可在此页面：
 - 查看当前 AI 配置（API 状态 / 模型 / 脱敏 Key）
 - 填入 DeepSeek **API Token** 保存（写入 `data/ai-config.json`，即时生效，无需重启）
 - 选择模型（`deepseek-flash` / `deepseek-v4-pro`）与 Base URL
@@ -76,7 +93,8 @@
 - **实时展示 API 可用余额**（`GET /user/balance`，页面每 30 秒自动刷新，也可手动刷新）
 - Key 只保存在本地文件，页面只显示脱敏形式；不会提交到仓库
 
-API：`/api/admin/ai-settings`（状态）、`/save`（保存并测试）、`/test`（连通性）、`/balance`（余额）——均仅管理员可访问。
+API：`/api/admin/ai-settings`（状态）、`/save`（保存并测试）、`/test`（连通性）、`/balance`（余额）——仅系统管理员可访问（学校管理员访问返回 401）。
+
 
 ### 通用
 登录 / 登出 / 注册 · 滑块验证码 · 短信登录 · 扫码登录 · 个人中心（主题、侧栏、改密）· 全局个人中心与登出入口（顶栏头像菜单）
@@ -285,7 +303,8 @@ EOF
 | 教师 | `zhangwei` | 张伟 · 英语 |
 | 教师 | `liuyang` | 刘洋 · 物理 |
 | 家长 | `parent` | 张建国（绑定张伟杰） |
-| 管理员 | `admin` | 系统管理员 |
+| 学校管理员 | `admin` | 学校管理员（学校端） |
+| 系统管理员 | `system` | 系统管理员（全局，管理所有学校 / 余额 / 学校管理员 / AI API 设置） |
 
 > 学生账号（`student`、`s1`…`s19`）仍保留在数据库中，但学生端已合并至家长端，学生账号登录会被拒绝。
 
@@ -334,6 +353,7 @@ smartviso/
     ├── ai_admin.js            # 管理员 AI 配置 / 连通性测试 / 余额查询
     ├── parent_analysis.js     # 家长自主作业分析：上传 / AI 分析 / 记录
     ├── parent_ai.js           # 家长端 AI 助手（家长视角 prompt）
+    ├── sys_admin.js           # 系统管理员：学校 / 学校管理员 / 余额 API
     ├── admin_stats.js         # 管理员数据概览聚合（折线/饼图/3D/费用）
     ├── schedule.js            # 教师日程（日历）
     ├── ai_chat.js             # AI 助手真实对话 + 会话持久化
@@ -349,6 +369,7 @@ smartviso/
         ├── parent.js          # 家长端
         ├── parent_analysis.js # 家长端作业分析视图（列表/上传/详情）
         ├── parent_ai.js       # 家长端 AI 助手视图（推荐问题 + 关键词 + 对话）
+        ├── sys_admin.js       # 系统管理员端视图（总览/学校/学校管理员/费用/个人）
         ├── admin_charts.js    # 管理端图表（多序列折线 / 多色饼图 / 等距 3D 柱状图）
         ├── admin.js           # 学校管理端（含 AI API 设置）
         └── profile.js         # 个人中心
@@ -360,13 +381,15 @@ smartviso/
 
 ### 页面
 
+> 系统管理员：`/sys_admin/dashboard` `/sys_admin/schools` `/sys_admin/school_admins` `/sys_admin/finance` `/sys_admin/ai_settings` `/sys_admin/profile`（并可访问全部 `/school_admin/*`）
+
 | 角色 | 路由 |
 |---|---|
 | 公共 | `/` `/login` `/parent/index` `/register` `/forgot_password` `/logout` `/profile` |
 | 教师 | `/teacher/dashboard` `/teacher/workbench` `/teacher/tasks` `/teacher/homework` `/teacher/homework/detail?id=` `/teacher/ai-check` `/teacher/ai-check/report?id=` `/teacher/ai-check/item?id=` `/teacher/scan`（→ ai-check） `/teacher/scan/class?id=` `/teacher/scan/student?id=` `/teacher/cards` `/teacher/essay` `/teacher/reading` `/teacher/picker` `/teacher/learning_analytics` `/teacher/risk_students` `/teacher/grading_records` `/teacher/question_bank` `/teacher/question_bank/paper_center` `/teacher/groups` `/teacher/combo_list` `/teacher/video_courses` `/teacher/classes` `/game/random_picker` `/teacher/dashboard?page=game` `/teacher/dashboard?page=shixiaozhi` |
 | 家长 | `/parent/home` `/parent` `/parent/homework` `/parent/homework/detail?id=` `/parent/analysis` `/parent/analysis/detail?id=` `/parent/grades` `/parent/wrong` `/parent/report` `/parent/video` `/parent/paper` `/parent/profile` `/parent/scan/detail?id=` |
 | 家长（原学生端） | 旧链接 `/student/*` 302 → `/parent/*`；`/student/login` → `/parent/index` |
-| 管理员 | `/school_admin/dashboard` `/school_admin/students` `/school_admin/classes` `/school_admin/teachers` `/school_admin/subjects` `/school_admin/school` `/school_admin/import` `/school_admin/workbench_banners` `/school_admin/finance` `/school_admin/notifications` `/school_admin/settings` `/school_admin/ai_settings` `/school_admin/profile` |
+| 管理员 | `/school_admin/dashboard` `/school_admin/students` `/school_admin/classes` `/school_admin/teachers` `/school_admin/subjects` `/school_admin/school` `/school_admin/import` `/school_admin/workbench_banners` `/school_admin/finance` `/school_admin/notifications` `/school_admin/settings` `/school_admin/profile` |
 
 ### API
 
@@ -535,6 +558,7 @@ node test_homework_ai_flow.js # 上传试卷→AI解析→发布图片作业→�
 node test_parent_analysis.js  # 家长自主上传作业照片 → AI 分析 → 记录 / 详情（真实调用 API）
 node test_dashboard_features.js # 工作台日程 / AI 助手真实对话 / 模板 / 协作群 / 管理端 Banner
 node test_admin_crud_charts.js  # 管理员 CRUD / dashboard 图表 / 作业日期筛选 / 家长 AI 助手
+node test_sysadmin.js          # 系统管理员 system：学校/学校管理员/余额 CRUD + 权限边界
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由
 node test_admin_routes.js   # 管理员路由

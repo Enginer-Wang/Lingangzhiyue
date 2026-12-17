@@ -15,6 +15,7 @@ function roleDashboard(role) {
     case 'student': return '/parent/home';
     case 'parent': return '/parent/home';
     case 'admin': return '/school_admin/dashboard';
+    case 'sysadmin': return '/sys_admin/dashboard';
     default: return '/teacher/dashboard';
   }
 }

@@ -1,7 +1,7 @@
 'use strict';
 const { escapeHtml } = require('./util');
 
-const ROLE_NAMES = { teacher: '任课教师', student: '学生', parent: '家长', admin: '学校管理员' };
+const ROLE_NAMES = { teacher: '任课教师', student: '学生', parent: '家长', admin: '学校管理员', sysadmin: '系统管理员' };
 
 // ---------- SVG 图标（原站侧栏使用的 stroke 图标） ----------
 const ICONS = {
@@ -74,7 +74,6 @@ const ADMIN_NAV = [
     { href: '/school_admin/teachers', label: '教师管理', icon: 'users', active: 'teachers' },
     { href: '/school_admin/subjects', label: '学科管理', icon: 'essay', active: 'subjects' },
     { href: '/school_admin/school', label: '学校管理', icon: 'school', active: 'school' },
-    { href: '/school_admin/ai_settings', label: 'AI API 设置', icon: 'ai', active: 'ai_settings' },
   ]},
   { section: '数据管理', items: [
     { href: '/school_admin/import', label: '数据导入', icon: 'scan', active: 'import' },
@@ -87,6 +86,30 @@ const ADMIN_NAV = [
     { href: '/school_admin/notifications', label: '消息通知', icon: 'grading', active: 'notifications' },
     { href: '/school_admin/settings', label: '系统设置', icon: 'settings', active: 'settings' },
     { href: '/school_admin/profile', label: '个人中心', icon: 'settings', active: 'profile' },
+  ]},
+];
+
+// 系统管理员（system）：管理所有学校、学校管理员、费用余额与 AI API 设置，并拥有学校端全部权限
+const SYSADMIN_NAV = [
+  { section: '系统管理', items: [
+    { href: '/sys_admin/dashboard', label: '系统总览', icon: 'dashboard', active: 'dashboard' },
+    { href: '/sys_admin/schools', label: '学校管理', icon: 'school', active: 'schools' },
+    { href: '/sys_admin/school_admins', label: '学校管理员', icon: 'users', active: 'school_admins' },
+    { href: '/sys_admin/finance', label: '费用与余额', icon: 'finance', active: 'finance' },
+    { href: '/sys_admin/ai_settings', label: 'AI API 设置', icon: 'ai', active: 'ai_settings' },
+  ]},
+  { section: '学校运营（学校端全部权限）', items: [
+    { href: '/school_admin/dashboard', label: '数据概览', icon: 'analytics', active: 'dashboard' },
+    { href: '/school_admin/students', label: '学生管理', icon: 'users', active: 'students' },
+    { href: '/school_admin/classes', label: '班级管理', icon: 'classes', active: 'classes' },
+    { href: '/school_admin/teachers', label: '教师管理', icon: 'users', active: 'teachers' },
+    { href: '/school_admin/subjects', label: '学科管理', icon: 'essay', active: 'subjects' },
+    { href: '/school_admin/settings', label: '系统设置', icon: 'settings', active: 'settings' },
+    { href: '/school_admin/import', label: '数据导入', icon: 'scan', active: 'import' },
+    { href: '/school_admin/workbench_banners', label: 'Banner 图设置', icon: 'game', active: 'workbench_banners' },
+  ]},
+  { section: '账户', items: [
+    { href: '/sys_admin/profile', label: '个人中心', icon: 'settings', active: 'profile' },
   ]},
 ];
 
@@ -125,12 +148,14 @@ function navHtml(nav, active) {
 }
 
 function sidebarHtml(role, active, user) {
+  const isSys = !!(user && user.role === 'sysadmin');
   let nav = TEACHER_NAV;
-  if (role === 'admin') nav = ADMIN_NAV;
+  if (isSys) nav = SYSADMIN_NAV;
+  else if (role === 'admin') nav = ADMIN_NAV;
   else if (role === 'parent') nav = PARENT_NAV;
-  const isAdmin = role === 'admin';
-  const subtitle = isAdmin ? '学校管理' : (role === 'parent' ? '家长工作台' : '教师工作台');
-  const roleName = ROLE_NAMES[role] || '';
+  const isAdmin = role === 'admin' || isSys;
+  const subtitle = isSys ? '系统管理' : (isAdmin ? '学校管理' : (role === 'parent' ? '家长工作台' : '教师工作台'));
+  const roleName = ROLE_NAMES[isSys ? 'sysadmin' : role] || '';
   const initial = escapeHtml((user && user.name ? user.name : '?').slice(-1));
 
   return `
@@ -151,11 +176,15 @@ function sidebarHtml(role, active, user) {
   </div>
   <div class="sidebar-nav">${navHtml(nav, active)}</div>
   <div class="sidebar-footer">
-    <a class="side-ai-card" href="/teacher/dashboard?page=shixiaozhi" title="和 AI 助手对话">
+    ${user && user.role === 'teacher' ? `<a class="side-ai-card" href="/teacher/dashboard?page=shixiaozhi" title="和 AI 助手对话">
       <div class="side-ai-avatar"><i class="fas fa-wand-magic-sparkles"></i></div>
       <div class="side-ai-text"><div class="side-ai-name">AI 助手<span class="side-ai-tag">AI</span></div><div class="side-ai-desc">备课 · 出题 · 批改</div></div>
       <i class="fas fa-arrow-right side-ai-go"></i>
-    </a>
+    </a>` : (user && user.role === 'parent' ? `<a class="side-ai-card" href="/parent/ai" title="AI 家长助手">
+      <div class="side-ai-avatar"><i class="fas fa-comments"></i></div>
+      <div class="side-ai-text"><div class="side-ai-name">AI 家长助手<span class="side-ai-tag">AI</span></div><div class="side-ai-desc">学情 · 身心健康 · 沟通</div></div>
+      <i class="fas fa-arrow-right side-ai-go"></i>
+    </a>` : '')}
   </div>
   <div class="user-menu" id="userMenu">
     <button type="button" class="um-trigger" id="umTrigger">
@@ -299,13 +328,14 @@ function donutChart({ value, max, size = 120, color = '#667eea', label }) {
 }
 
 function pageShell({ user, role, title, subtitle, active, body, extraCss = '', extraJs = '' }) {
-  const isAdmin = role === 'admin';
+  const isSys = !!(user && user.role === 'sysadmin');
+  const isAdmin = role === 'admin' || isSys;
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title || '')} - 临港慧批 ${isAdmin ? '学校端' : '教师端'}</title>
+  <title>${escapeHtml(title || '')} - 临港慧批 ${isSys ? '系统管理端' : (isAdmin ? '学校端' : '教师端')}</title>
   <link rel="icon" type="image/png" href="/images/logoP.png">
   <link rel="stylesheet" href="/assets/icons/fontawesome/css/all.min.css">
   <link rel="stylesheet" href="/assets/css/teacher/styles.css">

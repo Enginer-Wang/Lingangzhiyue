@@ -7,7 +7,7 @@ const esc = escapeHtml;
 
 function profilePage(user) {
   const db = getDB();
-  const roleName = { teacher: '任课教师', student: '学生', parent: '家长', admin: '学校管理员' }[user.role] || '';
+  const roleName = { teacher: '任课教师', student: '学生', parent: '家长', admin: '学校管理员', sysadmin: '系统管理员' }[user.role] || '';
   const school = db.prepare('SELECT * FROM schools WHERE id = ?').get(user.school_id || 1);
   const subj = user.subject_id ? db.prepare('SELECT name FROM subjects WHERE id = ?').get(user.subject_id) : null;
   const cls = user.class_id ? db.prepare('SELECT name FROM classes WHERE id = ?').get(user.class_id) : null;

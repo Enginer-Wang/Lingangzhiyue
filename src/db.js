@@ -19,7 +19,20 @@ function initDB() {
   const cnt = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
   if (cnt === 0) seed();
   else if (db.prepare('SELECT COUNT(*) AS c FROM ai_scans').get().c === 0) seedAiFixture();
+  ensureSystemAdmin();
   return db;
+}
+
+// 系统管理员账号：system / 123456（已有库也会自动补建）
+function ensureSystemAdmin() {
+  try {
+    const exist = db.prepare("SELECT id FROM users WHERE username = 'system' OR role = 'sysadmin'").get();
+    if (!exist) {
+      db.prepare(`INSERT INTO users (uid, username, password_hash, name, role, phone, school_id, avatar_hue, created_at)
+        VALUES (?, 'system', ?, '系统管理员', 'sysadmin', '13800000000', 1, 210, ?)`)
+        .run('Y' + uid(''), hashPassword('123456'), todayStr());
+    }
+  } catch (e) { console.error('[ensureSystemAdmin]', e.message); }
 }
 
 // 增量表默认数据（banners / card_templates）—— 已有数据库也会执行
@@ -381,6 +394,9 @@ function createSchema() {
     if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
   };
   ensureCol('homework', 'paper_image', 'TEXT'); // 教师上传的试卷/练习题原图（图片作业）
+  ensureCol('schools', 'balance', 'REAL DEFAULT 1000'); // 学校费用余额（系统管理员管理）
+  ensureCol('schools', 'status', "TEXT DEFAULT 'active'"); // active / suspended
+  ensureCol('schools', 'contact', 'TEXT'); // 联系人 / 联系方式
 }
 
 function seed() {
