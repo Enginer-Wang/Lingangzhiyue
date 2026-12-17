@@ -11,13 +11,13 @@ function card(title, icon, body) {
   return `<div class="card"><div class="card-title"><i class="fas ${icon}"></i>${esc(title)}</div>${body}</div>`;
 }
 
-// ---------- 数据概览 ----------
+// ---------- 数据概览（动态数据分析：折线图 / 饼图 / 3D 图） ----------
 function adminDashboard(user) {
   const db = getDB();
-  const teachers = db.prepare("SELECT COUNT(*) c FROM users WHERE role = 'teacher'").get().c;
-  const students = db.prepare("SELECT COUNT(*) c FROM users WHERE role = 'student'").get().c;
-  const classes = db.prepare('SELECT COUNT(*) c FROM classes').get().c;
-  const exams = db.prepare('SELECT COUNT(*) c FROM exam_records').get().c;
+  const { getDashboardStats } = require('../admin_stats');
+  const charts = require('./admin_charts');
+  const s = getDashboardStats();
+  const k = s.kpi;
 
   const classRows = db.prepare(`
     SELECT c.name, c.grade,
@@ -25,23 +25,135 @@ function adminDashboard(user) {
     FROM classes c ORDER BY c.id`).all();
   const classHtml = classRows.map((r) => `<tr><td style="font-weight:600;">${esc(r.name)}</td><td>${esc(r.grade || '—')}</td><td>${r.cnt} 人</td><td>${badge('正常', 'green')}</td></tr>`).join('');
 
-  const body = pageHead('数据概览', '学校教学数据全景概览。') + `
+  const trend = charts.multiLineChart({
+    labels: s.months.map((m) => m.label),
+    series: [
+      { name: '作业提交', color: '#2563eb', points: s.months.map((m) => m.submissions) },
+      { name: '考试次数', color: '#10b981', points: s.months.map((m) => m.exams) },
+    ],
+  });
+  const active = charts.multiLineChart({
+    labels: s.days.map((d) => d.label),
+    series: [
+      { name: '活跃用户(登录去重)', color: '#8b5cf6', points: s.days.map((d) => d.active) },
+      { name: '当日作业提交', color: '#f59e0b', points: s.days.map((d) => d.submissions) },
+    ],
+  });
+  const pieStatus = charts.pieChart({ items: s.statusPie });
+  const pieRoles = charts.pieChart({ items: s.rolePie });
+  const bars3d = charts.bar3D({ items: s.classBars });
+
+  const body = pageHead('数据概览', '学校作业批改、用户活跃度、费用使用情况 —— 动态数据分析') + `
   <div class="kpi-grid">
-    ${kpiCard({ label: '教师数', value: teachers, unit: '人', icon: 'fa-chalkboard-user', bg: '#4f7cf7' })}
-    ${kpiCard({ label: '学生数', value: students, unit: '人', icon: 'fa-user-graduate', bg: '#2fa978' })}
-    ${kpiCard({ label: '班级数', value: classes, unit: '个', icon: 'fa-school', bg: '#f08a3c' })}
-    ${kpiCard({ label: '考试记录', value: exams, unit: '次', icon: 'fa-file-signature', bg: '#8b5cf6' })}
+    <div class="stat-card"><div class="stat-header"><div><div class="stat-value" data-k="students">${k.students}</div><div class="stat-label">学生数</div></div><div class="stat-icon" style="background:#2563eb"><i class="fas fa-user-graduate"></i></div></div></div>
+    <div class="stat-card"><div class="stat-header"><div><div class="stat-value" data-k="teachers">${k.teachers}</div><div class="stat-label">教师数</div></div><div class="stat-icon" style="background:#10b981"><i class="fas fa-chalkboard-user"></i></div></div></div>
+    <div class="stat-card"><div class="stat-header"><div><div class="stat-value" data-k="classes">${k.classes}</div><div class="stat-label">班级数</div></div><div class="stat-icon" style="background:#f59e0b"><i class="fas fa-school"></i></div></div></div>
+    <div class="stat-card"><div class="stat-header"><div><div class="stat-value" data-k="subs">${k.subs}</div><div class="stat-label">作业批改份数</div></div><div class="stat-icon" style="background:#8b5cf6"><i class="fas fa-file-signature"></i></div></div></div>
   </div>
+
   <div class="grid-2">
-    ${card('班级概况', 'fa-users', `<div class="table-wrap"><table class="tbl"><thead><tr><th>班级</th><th>年级</th><th>学生数</th><th>状态</th></tr></thead><tbody>${classHtml}</tbody></table></div>`)}
+    <div class="card">
+      <div class="card-title"><i class="fas fa-chart-line"></i>作业批改趋势（${new Date().getFullYear()} 年 · 折线图）</div>
+      ${trend}
+      <div style="display:flex;gap:16px;margin-top:6px;font-size:0.8rem;color:var(--text-sub);">
+        <span><span class="chart-dot" style="display:inline-block;background:#2563eb"></span> 作业提交</span>
+        <span><span class="chart-dot" style="display:inline-block;background:#10b981"></span> 考试次数</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title"><i class="fas fa-chart-line"></i>用户活跃度（近 7 天）</div>
+      ${active}
+      <div style="display:flex;gap:16px;margin-top:6px;font-size:0.8rem;color:var(--text-sub);">
+        <span><span class="chart-dot" style="display:inline-block;background:#8b5cf6"></span> 活跃用户(登录去重)</span>
+        <span><span class="chart-dot" style="display:inline-block;background:#f59e0b"></span> 当日作业提交</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-top:16px;">
+    <div class="card">
+      <div class="card-title"><i class="fas fa-chart-pie"></i>作业批改状态分布（饼图）</div>
+      <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;">
+        ${pieStatus}
+        <div style="flex:1;min-width:160px;">${charts.legend(s.statusPie)}</div>
+      </div>
+      <div style="font-size:0.8rem;color:var(--text-sub);margin-top:8px;">整体答题正确率 <b>${k.correctRate}%</b> · 错题 ${k.wrongTotal} 道 · AI 作业分析 ${k.aiItems + k.parentAnalyses} 次</div>
+    </div>
+    <div class="card">
+      <div class="card-title"><i class="fas fa-chart-pie"></i>用户角色分布（饼图）</div>
+      <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;">
+        ${pieRoles}
+        <div style="flex:1;min-width:160px;">${charts.legend(s.rolePie)}</div>
+      </div>
+      <div style="font-size:0.8rem;color:var(--text-sub);margin-top:8px;">全校用户 ${k.students + k.teachers + k.parents + 1} 人 · 待批改任务 ${k.pendingTasks} 个</div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-top:16px;">
+    <div class="card">
+      <div class="card-title"><i class="fas fa-cubes"></i>各班级学生数（三维 3D 柱状图）</div>
+      <div class="dash-3d">${bars3d}</div>
+    </div>
+    <div class="card">
+      <div class="card-title"><i class="fas fa-wallet"></i>费用使用情况</div>
+      <div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:10px;">
+        <div><div style="font-size:1.6rem;font-weight:800;color:#2563eb;">¥${s.finance.balance}</div><div style="color:var(--text-mute);font-size:0.76rem;">套餐余额</div></div>
+        <div><div style="font-size:1.6rem;font-weight:800;">¥${s.finance.used}</div><div style="color:var(--text-mute);font-size:0.76rem;">累计消耗</div></div>
+        <div><div style="font-size:1.6rem;font-weight:800;">¥${s.finance.monthUsed}</div><div style="color:var(--text-mute);font-size:0.76rem;">本月消耗</div></div>
+      </div>
+      ${pbar(Math.min(100, Math.round(s.finance.used / Math.max(1, s.finance.totalPlan) * 100)), 'blue')}
+      <div style="font-size:0.8rem;color:var(--text-sub);margin-top:8px;">套餐总额 ¥${s.finance.totalPlan} · 单价 ¥${s.finance.unit}/次 · 计费 ${s.finance.billable} 次（批改 + AI 分析）</div>
+      <div style="margin-top:8px;"><a class="btn btn-ghost btn-sm" href="/school_admin/finance">查看费用管理 <i class="fas fa-chevron-right"></i></a></div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-top:16px;">
+    ${card('各班级概况', 'fa-users', `<div class="table-wrap"><table class="tbl"><thead><tr><th>班级</th><th>年级</th><th>学生数</th><th>状态</th></tr></thead><tbody>${classHtml}</tbody></table></div>`)}
     ${card('平台能力', 'fa-robot', `<div style="line-height:1.9;color:var(--text-sub);font-size:0.9rem;">
       <div><i class="fas fa-check" style="color:var(--green);margin-right:8px;"></i>AI 智能批改（选择/填空/判断/简答/作文）</div>
       <div><i class="fas fa-check" style="color:var(--green);margin-right:8px;"></i>学情数据分析与报告生成</div>
       <div><i class="fas fa-check" style="color:var(--green);margin-right:8px;"></i>家校数据实时互通</div>
       <div><i class="fas fa-check" style="color:var(--green);margin-right:8px;"></i>全链路 HTTPS 加密</div>
     </div>`)}
+  </div>
+  <div style="text-align:right;color:var(--text-mute);font-size:0.76rem;margin-top:10px;">
+    <button class="btn btn-ghost btn-sm" onclick="location.reload()"><i class="fas fa-rotate"></i>刷新数据</button>
+    <span id="dashUpdated">数据更新时间：${new Date().toLocaleTimeString()}</span>
   </div>`;
-  return pageShell({ user, role: 'admin', title: '数据概览', active: 'dashboard', body });
+
+  const extraCss = `<style>
+  @keyframes drawLine { to { stroke-dashoffset: 0; } }
+  .chart-dot { width:10px; height:10px; border-radius:3px; flex:none; display:inline-block; }
+  .chart-legend-row { display:flex; align-items:center; gap:8px; padding:5px 0; font-size:0.82rem; }
+  .chart-legend-label { color:#475569; flex:1; }
+  .chart-legend-val { color:#64748b; }
+  .dash-3d { perspective:900px; }
+  .dash-3d svg { transition:transform .6s cubic-bezier(.22,1,.36,1); }
+  .dash-3d:hover svg { transform:rotateX(6deg) rotateY(-4deg) scale(1.02); }
+  </style>`;
+
+  const extraJs = `<script>
+  (function(){
+    // 动态数据：每 30 秒拉取最新指标并刷新数字
+    function pull(){
+      fetch('/api/admin/dashboard-stats', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' })
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          if (!d.success || !d.stats) return;
+          var k = d.stats.kpi || {};
+          document.querySelectorAll('[data-k]').forEach(function(el){
+            var key = el.getAttribute('data-k');
+            if (k[key] != null && el.textContent !== String(k[key])) el.textContent = k[key];
+          });
+          var t = document.getElementById('dashUpdated');
+          if (t) t.textContent = '数据更新时间：' + new Date().toLocaleTimeString();
+        }).catch(function(){});
+    }
+    setInterval(pull, 30000);
+  })();
+  </script>`;
+
+  return pageShell({ user, role: 'admin', title: '数据概览', active: 'dashboard', body, extraCss, extraJs });
 }
 
 // ---------- 学生管理 ----------
@@ -56,12 +168,33 @@ function adminStudents(user) {
     <td>${esc(r.student_no || '—')}</td><td>${esc(r.class_name || '未分班')}</td>
     <td style="color:var(--text-mute);">${esc(r.phone || '—')}</td>
     <td>${badge('在读', 'green')}</td>
+    <td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="editStudent(${r.id})"><i class="fas fa-pen"></i>编辑</button> <button class="btn btn-danger btn-sm" onclick="delStudent(${r.id}, this)"><i class="fas fa-trash"></i>删除</button></td>
   </tr>`).join('');
+  const data = rows.map((r) => ({ id: r.id, name: r.name, student_no: r.student_no || '', class_id: r.class_id || '', phone: r.phone || '' }));
   const body = pageHead('学生管理', '全校学生信息管理。', `<button class="btn btn-primary" onclick="openStudentAdd()"><i class="fas fa-plus"></i>新增学生</button>`) + `
-  ${card('学生列表', 'fa-user-graduate', `<div class="table-wrap"><table class="tbl"><thead><tr><th>姓名</th><th>学号</th><th>班级</th><th>手机号</th><th>状态</th></tr></thead><tbody>${trs}</tbody></table></div>`)}`;
+  ${card('学生列表', 'fa-user-graduate', `<div class="table-wrap"><table class="tbl"><thead><tr><th>姓名</th><th>学号</th><th>班级</th><th>手机号</th><th>状态</th><th>操作</th></tr></thead><tbody>${trs}</tbody></table></div>`)}`;
   const extraJs = `<script>
+window.__STUDENTS = ${JSON.stringify(data).replace(/</g, '\\u003c')};
 window.openStudentAdd = function(){ showModal('新增学生', '<div class="field"><label>姓名</label><input id="saName" placeholder="学生姓名"></div><div class="field"><label>学号</label><input id="saNo" placeholder="如 20260120"></div><div class="field"><label>班级</label><select id="saClass">${classOpts}</select></div><div style="text-align:right;"><button class="btn btn-primary" onclick="submitStudentAdd(this)"><i class="fas fa-check"></i>保存</button></div>'); };
 window.submitStudentAdd = function(btn){ var name=document.getElementById('saName').value.trim(), no=document.getElementById('saNo').value.trim(); if(!name){ toast('请填写姓名'); return; } btn.disabled=true; fetch('/api/student/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,student_no:no,class_id:parseInt(document.getElementById('saClass').value,10)})}).then(function(r){return r.json();}).then(function(d){ if(d.success){ toast('已新增学生 '+name); setTimeout(function(){location.reload();},600); } else { toast(d.error||'新增失败'); btn.disabled=false; } }); };
+window.editStudent = function(id){
+  var s = (window.__STUDENTS || []).filter(function(x){ return x.id === id; })[0] || {};
+  var opts = ${JSON.stringify(classOpts)}.replace(/ selected/g, '');
+  showModal('编辑学生', '<div class="field"><label>姓名</label><input id="esName" value="' + (s.name || '') + '"></div><div class="field"><label>学号</label><input id="esNo" value="' + (s.student_no || '') + '"></div><div class="field"><label>班级</label><select id="esClass">' + opts + '</select></div><div class="field"><label>手机号</label><input id="esPhone" value="' + (s.phone || '') + '"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="saveStudent(' + id + ', this)"><i class="fas fa-check"></i>保存</button></div>');
+  var sel = document.getElementById('esClass'); if (sel) sel.value = String(s.class_id);
+};
+window.saveStudent = function(id, btn){
+  var name = document.getElementById('esName').value.trim(); if (!name) { toast('请填写姓名'); return; }
+  btn.disabled = true;
+  fetch('/api/student/update', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id:id, name:name, student_no:document.getElementById('esNo').value.trim(), class_id:document.getElementById('esClass').value, phone:document.getElementById('esPhone').value.trim() }) })
+    .then(function(r){ return r.json(); }).then(function(d){ if (d.success) { toast('已保存'); setTimeout(function(){ location.reload(); }, 500); } else { toast(d.error || '保存失败'); btn.disabled = false; } });
+};
+window.delStudent = function(id, btn){
+  if (!confirm('确定删除该学生？其作业/成绩/错题记录也会一并删除')) return;
+  btn.disabled = true;
+  fetch('/api/student/delete', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id:id }) })
+    .then(function(r){ return r.json(); }).then(function(d){ if (d.success) { toast('已删除'); setTimeout(function(){ location.reload(); }, 500); } else { toast(d.error || '删除失败'); btn.disabled = false; } });
+};
 </script>`;
   return pageShell({ user, role: 'admin', title: '学生管理', active: 'students', body, extraJs });
 }
@@ -73,7 +206,7 @@ function adminClasses(user) {
     SELECT c.*, (SELECT COUNT(*) FROM users u WHERE u.class_id = c.id AND u.role='student') AS cnt FROM classes c ORDER BY c.id`).all();
   const trs = rows.map((r) => `<tr>
     <td style="font-weight:600;">${esc(r.name)}</td><td>${esc(r.grade || '—')}</td><td>${r.cnt} 人</td>
-    <td><button class="btn btn-ghost btn-sm" onclick="viewClass(${r.id})"><i class="fas fa-eye"></i>查看</button></td>
+    <td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="viewClass(${r.id})"><i class="fas fa-eye"></i>查看</button> <button class="btn btn-ghost btn-sm" onclick="editClass(${r.id})"><i class="fas fa-pen"></i>编辑</button> <button class="btn btn-danger btn-sm" onclick="delClass(${r.id}, this)"><i class="fas fa-trash"></i>删除</button></td>
   </tr>`).join('');
   const allStu = db.prepare("SELECT id, name, student_no, class_id FROM users WHERE role = 'student' ORDER BY student_no").all();
   const byClass = {};
@@ -82,6 +215,23 @@ function adminClasses(user) {
   ${card('班级列表', 'fa-school', `<div class="table-wrap"><table class="tbl"><thead><tr><th>班级</th><th>年级</th><th>学生数</th><th>操作</th></tr></thead><tbody>${trs}</tbody></table></div>`)}`;
   const extraJs = `<script>
 window.__CLASS_STUDENTS = ${JSON.stringify(byClass).replace(/</g, '\\u003c')};
+window.__CLASSES = ${JSON.stringify(rows.map((r) => ({ id: r.id, name: r.name, grade: r.grade || '' }))).replace(/</g, '\\u003c')};
+window.editClass = function(id){
+  var c = (window.__CLASSES || []).filter(function(x){ return x.id === id; })[0] || {};
+  showModal('编辑班级', '<div class="field"><label>班级名称</label><input id="ecName" value="' + (c.name || '') + '"></div><div class="field"><label>年级</label><input id="ecGrade" value="' + (c.grade || '') + '"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="saveClass(' + id + ', this)"><i class="fas fa-check"></i>保存</button></div>');
+};
+window.saveClass = function(id, btn){
+  var name = document.getElementById('ecName').value.trim(); if (!name) { toast('请填写班级名称'); return; }
+  btn.disabled = true;
+  fetch('/api/class/update', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id:id, name:name, grade:document.getElementById('ecGrade').value.trim() }) })
+    .then(function(r){ return r.json(); }).then(function(d){ if (d.success) { toast('已保存'); setTimeout(function(){ location.reload(); }, 500); } else { toast(d.error || '保存失败'); btn.disabled = false; } });
+};
+window.delClass = function(id, btn){
+  if (!confirm('确定删除该班级？')) return;
+  btn.disabled = true;
+  fetch('/api/class/delete', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id:id }) })
+    .then(function(r){ return r.json(); }).then(function(d){ if (d.success) { toast('已删除'); setTimeout(function(){ location.reload(); }, 500); } else { toast(d.error || '删除失败'); btn.disabled = false; } });
+};
 window.viewClass = function(id){
   var list = window.__CLASS_STUDENTS[id] || [];
   var rows = list.length ? list.map(function(s,i){ return '<tr><td>'+(i+1)+'</td><td>'+s.name+'</td><td>'+s.no+'</td></tr>'; }).join('') : '<tr><td colspan="3" style="text-align:center;color:#94a3b8;">该班级暂无学生</td></tr>';
@@ -104,12 +254,32 @@ function adminTeachers(user) {
     <td><div style="display:flex;align-items:center;gap:10px;">${avatar({ name: r.name, avatar_hue: r.avatar_hue }, 'sm')}<span style="font-weight:600;">${esc(r.name)}</span></div></td>
     <td>${esc(r.subj_name || '—')}</td><td style="color:var(--text-mute);">${esc(r.phone || '—')}</td>
     <td>${badge('在职', 'green')}</td>
+    <td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="editTeacher(${r.id})"><i class="fas fa-pen"></i>编辑</button> <button class="btn btn-danger btn-sm" onclick="delTeacher(${r.id}, this)"><i class="fas fa-trash"></i>删除</button></td>
   </tr>`).join('');
+  const data = rows.map((r) => ({ id: r.id, name: r.name, subject_id: r.subject_id || '', phone: r.phone || '' }));
   const body = pageHead('教师管理', '学校教师信息管理。', `<button class="btn btn-primary" onclick="openTeacherAdd()"><i class="fas fa-plus"></i>新增教师</button>`) + `
-  ${card('教师列表', 'fa-chalkboard-user', `<div class="table-wrap"><table class="tbl"><thead><tr><th>姓名</th><th>学科</th><th>手机号</th><th>状态</th></tr></thead><tbody>${trs}</tbody></table></div>`)}`;
+  ${card('教师列表', 'fa-chalkboard-user', `<div class="table-wrap"><table class="tbl"><thead><tr><th>姓名</th><th>学科</th><th>手机号</th><th>状态</th><th>操作</th></tr></thead><tbody>${trs}</tbody></table></div>`)}`;
   const extraJs = `<script>
+window.__TEACHERS = ${JSON.stringify(data).replace(/</g, '\\u003c')};
 window.openTeacherAdd = function(){ showModal('新增教师', '<div class="field"><label>姓名</label><input id="taName" placeholder="教师姓名"></div><div class="field"><label>学科</label><select id="taSubj">${subjOpts}</select></div><div style="text-align:right;"><button class="btn btn-primary" onclick="submitTeacherAdd(this)"><i class="fas fa-check"></i>保存</button></div>'); };
 window.submitTeacherAdd = function(btn){ var name=document.getElementById('taName').value.trim(); if(!name){ toast('请填写姓名'); return; } btn.disabled=true; fetch('/api/teacher/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,subject_id:parseInt(document.getElementById('taSubj').value,10)})}).then(function(r){return r.json();}).then(function(d){ if(d.success){ toast('已新增教师 '+name); setTimeout(function(){location.reload();},600); } else { toast(d.error||'新增失败'); btn.disabled=false; } }); };
+window.editTeacher = function(id){
+  var t = (window.__TEACHERS || []).filter(function(x){ return x.id === id; })[0] || {};
+  showModal('编辑教师', '<div class="field"><label>姓名</label><input id="etName" value="' + (t.name || '') + '"></div><div class="field"><label>学科</label><select id="etSubj">' + ${JSON.stringify(subjOpts)} + '</select></div><div class="field"><label>手机号</label><input id="etPhone" value="' + (t.phone || '') + '"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="saveTeacher(' + id + ', this)"><i class="fas fa-check"></i>保存</button></div>');
+  var sel = document.getElementById('etSubj'); if (sel) sel.value = String(t.subject_id);
+};
+window.saveTeacher = function(id, btn){
+  var name = document.getElementById('etName').value.trim(); if (!name) { toast('请填写姓名'); return; }
+  btn.disabled = true;
+  fetch('/api/teacher/update', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id:id, name:name, subject_id:document.getElementById('etSubj').value, phone:document.getElementById('etPhone').value.trim() }) })
+    .then(function(r){ return r.json(); }).then(function(d){ if (d.success) { toast('已保存'); setTimeout(function(){ location.reload(); }, 500); } else { toast(d.error || '保存失败'); btn.disabled = false; } });
+};
+window.delTeacher = function(id, btn){
+  if (!confirm('确定删除该教师？')) return;
+  btn.disabled = true;
+  fetch('/api/teacher/delete', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id:id }) })
+    .then(function(r){ return r.json(); }).then(function(d){ if (d.success) { toast('已删除'); setTimeout(function(){ location.reload(); }, 500); } else { toast(d.error || '删除失败'); btn.disabled = false; } });
+};
 </script>`;
   return pageShell({ user, role: 'admin', title: '教师管理', active: 'teachers', body, extraJs });
 }
@@ -202,14 +372,19 @@ window.deleteBanner = function(id){
 
 // ---------- 费用管理 ----------
 function adminFinance(user) {
-  const body = pageHead('费用管理', '学校套餐与费用记录。') + `
+  const { getDashboardStats } = require('../admin_stats');
+  const f = getDashboardStats().finance;
+  const body = pageHead('费用管理', '学校套餐与费用使用情况（按批改次数计费）。') + `
   <div class="kpi-grid">
-    ${kpiCard({ label: '套餐余额', value: 0, unit: '元', icon: 'fa-wallet', bg: '#4f7cf7' })}
-    ${kpiCard({ label: '本月消耗', value: 0, unit: '元', icon: 'fa-chart-line', bg: '#f08a3c' })}
-    ${kpiCard({ label: '批改份数', value: 0, unit: '份', icon: 'fa-file-signature', bg: '#2fa978' })}
-    ${kpiCard({ label: '套餐有效期', value: '—', icon: 'fa-calendar', bg: '#8b5cf6' })}
+    ${kpiCard({ label: '套餐余额', value: f.balance, unit: '元', icon: 'fa-wallet', bg: '#4f7cf7' })}
+    ${kpiCard({ label: '本月消耗', value: f.monthUsed, unit: '元', icon: 'fa-chart-line', bg: '#f08a3c' })}
+    ${kpiCard({ label: '累计计费次数', value: f.billable, unit: '次', icon: 'fa-file-signature', bg: '#2fa978' })}
+    ${kpiCard({ label: '套餐总额', value: f.totalPlan, unit: '元', icon: 'fa-box', bg: '#8b5cf6' })}
   </div>
-  ${card('套餐信息', 'fa-box', `<div class="empty"><i class="fas fa-inbox"></i><div>暂无套餐记录，请通过商务咨询开通</div></div>`)}`;
+  ${card('套餐信息', 'fa-box', `<div style="line-height:1.9;font-size:0.9rem;color:var(--text-sub);">
+    <div>当前套餐总额：<b>¥${f.totalPlan}</b>；计费单价：<b>¥${f.unit}/次</b>；已用 <b>¥${f.used}</b>，余额 <b>¥${f.balance}</b>。</div>
+    <div>计费口径：已批改作业份数 + AI 作业分析次数（批改 ${f.billable} 次）。</div>
+  </div>`)}`;
   return pageShell({ user, role: 'admin', title: '费用管理', active: 'finance', body });
 }
 

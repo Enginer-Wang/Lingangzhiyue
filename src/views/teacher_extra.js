@@ -1,7 +1,7 @@
 'use strict';
 const { getDB } = require('../db');
 const { pageShell, kpiCard, badge, chips, pbar, emptyState, avatar } = require('../render');
-const { escapeHtml, fmtDate, timeAgo } = require('../util');
+const { escapeHtml, fmtDate, timeAgo, todayStr } = require('../util');
 
 // 晨读静态单词库
 const WORDS = [
@@ -125,15 +125,18 @@ window.deleteTask = function(id, btn){ if(!confirm('确定删除该任务吗？'
 }
 
 // ---------- 在线作业 ----------
-function teacherHomework(user) {
+function teacherHomework(user, dateSel) {
   const db = getDB();
+  const today = todayStr();
+  const isAll = dateSel === 'all';
+  const sel = dateSel || today;
   const rows = db.prepare(`
     SELECT h.*, s.name AS subj_name, c.name AS class_name
     FROM homework h
     LEFT JOIN subjects s ON s.id = h.subject_id
     LEFT JOIN classes c ON c.id = h.class_id
-    WHERE h.teacher_id = ?
-    ORDER BY h.created_at DESC`).all(user.id);
+    WHERE h.teacher_id = ?${isAll ? '' : ' AND substr(h.created_at, 1, 10) = ?'}
+    ORDER BY h.created_at DESC`).all(...(isAll ? [user.id] : [user.id, sel]));
   const subjects = db.prepare('SELECT * FROM subjects ORDER BY id').all();
   const classes = db.prepare('SELECT * FROM classes WHERE school_id = ? ORDER BY id').all(user.school_id || 1);
 
@@ -197,6 +200,15 @@ function teacherHomework(user) {
       <div class="ph-desc">发布并管理班级在线作业。</div>
     </div>
     <button class="btn btn-primary" id="toggleCreate"><i class="fas fa-plus"></i>发布在线作业</button>
+  </div>
+  <div class="card" style="padding:12px 16px;margin-bottom:12px;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span style="font-weight:600;font-size:0.88rem;"><i class="fas fa-calendar-day" style="color:#2563eb;"></i> 作业日期</span>
+      <input type="date" value="${escapeHtml(isAll ? today : sel)}" onchange="location.href='/teacher/homework?date='+this.value" style="border:1.5px solid #e2e8f0;border-radius:10px;padding:7px 10px;font-family:inherit;font-size:0.86rem;">
+      <a class="btn btn-ghost btn-sm" href="/teacher/homework?date=${today}" style="${!isAll && sel === today ? 'border-color:#2563eb;color:#2563eb;' : ''}">今天</a>
+      <a class="btn btn-ghost btn-sm" href="/teacher/homework?date=all" style="${isAll ? 'border-color:#2563eb;color:#2563eb;' : ''}">全部历史</a>
+      <span style="color:var(--text-mute);font-size:0.8rem;">当前显示：${isAll ? '全部历史作业' : (sel === today ? '今天的作业' : sel + ' 的作业')}（共 ${rows.length} 份）</span>
+    </div>
   </div>
   <div class="card">
     <div class="card-title"><i class="fas fa-list"></i>作业列表</div>

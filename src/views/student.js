@@ -220,8 +220,11 @@ function answerPanel(hw, qs) {
   </div>`;
 }
 
-function studentHomework(user) {
+function studentHomework(user, dateSel) {
   const db = getDB();
+  const today = todayStr();
+  const isAll = dateSel === 'all';
+  const sel = dateSel || today;
 
   const hwRows = db.prepare(`
     SELECT h.*, s.name AS subject_name, s.color AS subject_color,
@@ -229,8 +232,8 @@ function studentHomework(user) {
     FROM homework h
     JOIN subjects s ON s.id = h.subject_id
     LEFT JOIN submissions sub ON sub.homework_id = h.id AND sub.student_id = ?
-    WHERE h.class_id = ?
-    ORDER BY h.deadline ASC`).all(user.id, user.class_id);
+    WHERE h.class_id = ?${isAll ? '' : " AND substr(h.created_at, 1, 10) = ?"}
+    ORDER BY h.deadline ASC`).all(...(isAll ? [user.id, user.class_id] : [user.id, user.class_id, sel]));
 
   const todoIds = hwRows.filter((h) => !h.sub_id).map((h) => h.id);
   const questionsByHw = {};
@@ -268,15 +271,27 @@ function studentHomework(user) {
       <div class="hw-photo-status" style="width:100%;font-size:0.82rem;"></div>
       ${status === 'todo' && !isPhoto ? answerPanel(h, questionsByHw[h.id] || []) : ''}
     </div>`;
-  }).join('') : emptyState('暂无作业');
+  }).join('') : emptyState(isAll ? '暂无作业' : '该日期暂无作业，可切换日期或点「全部历史」查看');
+
+  const dateFilterHtml = `<div class="card" style="padding:12px 16px;margin-bottom:12px;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span style="font-weight:600;font-size:0.88rem;"><i class="fas fa-calendar-day" style="color:#2563eb;"></i> 作业日期</span>
+      <input type="date" id="hwDateSel" value="${esc(isAll ? today : sel)}" onchange="location.href='?date='+this.value" style="border:1.5px solid #e2e8f0;border-radius:10px;padding:7px 10px;font-family:inherit;font-size:0.86rem;">
+      <a class="btn btn-ghost btn-sm" href="?date=${today}" style="${!isAll && sel === today ? 'border-color:#2563eb;color:#2563eb;' : ''}">今天</a>
+      <a class="btn btn-ghost btn-sm" href="?date=all" style="${isAll ? 'border-color:#2563eb;color:#2563eb;' : ''}">全部历史</a>
+      <span style="color:var(--text-mute);font-size:0.8rem;">当前显示：${isAll ? '全部历史作业' : (sel === today ? '今天的作业' : sel + ' 的作业')}（共 ${hwRows.length} 份）</span>
+    </div>
+  </div>`;
 
   const body = `
   <div class="page-head">
     <div>
       <div class="ph-title">我的作业</div>
-      <div class="ph-desc">查看并完成老师布置的在线作业。</div>
+      <div class="ph-desc">默认展示今天的作业；可通过日期选择查看历史日期的作业。</div>
     </div>
   </div>
+
+  ${dateFilterHtml}
 
   <div class="card" style="padding:16px 20px;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">

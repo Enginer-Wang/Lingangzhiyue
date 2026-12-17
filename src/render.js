@@ -95,6 +95,7 @@ const PARENT_NAV = [
   { section: '孩子学习', items: [
     { href: '/parent/home', label: '孩子学习情况', icon: 'dashboard', active: 'home' },
     { href: '/parent/homework', label: '我的作业', icon: 'homework', active: 'homework' },
+    { href: '/parent/ai', label: 'AI 家长助手', icon: 'ai', active: 'ai' },
     { href: '/parent/analysis', label: '作业分析', icon: 'scan', active: 'analysis' },
     { href: '/parent/grades', label: '成绩查询', icon: 'analytics', active: 'grades' },
     { href: '/parent/wrong', label: '错题本', icon: 'risk', active: 'wrong' },

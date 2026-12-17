@@ -122,6 +122,7 @@ function homeBody(user, child) {
   <div class="grid-4" style="margin-top:16px;">
     <a class="card" href="/parent/homework" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-pen-to-square" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">我的作业</div><div style="font-size:0.78rem;color:var(--text-sub);">替孩子作答提交</div></a>
     <a class="card" href="/parent/analysis" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-wand-magic-sparkles" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">作业分析</div><div style="font-size:0.78rem;color:var(--text-sub);">自主上传作业照片分析</div></a>
+    <a class="card" href="/parent/ai" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-comments" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">AI 家长助手</div><div style="font-size:0.78rem;color:var(--text-sub);">学情 · 身心健康 · 亲子沟通</div></a>
     <a class="card" href="/parent/wrong" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-book-open" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">错题本</div><div style="font-size:0.78rem;color:var(--text-sub);">错题复习与随机练习</div></a>
     <a class="card" href="/parent/report" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-file-lines" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">学习报告</div><div style="font-size:0.78rem;color:var(--text-sub);">成绩趋势与学习建议</div></a>
     <a class="card" href="/parent/paper" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-camera" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">查看原卷</div><div style="font-size:0.78rem;color:var(--text-sub);">原卷图 + 逐题详解</div></a>
@@ -442,7 +443,7 @@ function withChild(user, render) {
   }
 }
 
-const parentHomework = (user) => withChild(user, (c) => studentViews.studentHomework(c));
+const parentHomework = (user, dateSel) => withChild(user, (c) => studentViews.studentHomework(c, dateSel));
 const parentHomeworkDetail = (user, id) => withChild(user, (c) => studentViews.studentHomeworkDetail(c, id));
 const parentGrades = (user) => withChild(user, (c) => studentViews.studentGrades(c));
 const parentWrong = (user) => withChild(user, (c) => studentViews.studentWrong(c));

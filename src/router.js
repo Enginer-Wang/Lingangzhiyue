@@ -12,6 +12,7 @@ const aiAdmin = require('./ai_admin');
 const parentAnalysis = require('./parent_analysis');
 const schedule = require('./schedule');
 const aiChat = require('./ai_chat');
+const parentAi = require('./parent_ai');
 const aiViews = require('./views/ai_views');
 const scanViews = require('./views/scan_views');
 const crud = require('./crud');
@@ -183,6 +184,10 @@ async function handleTeacher(req, res, pathname, url, user) {
     html(res, notFound('学生提交不存在'), 404); return;
   }
   const extra = loadView('teacher_extra');
+  if (pathname === '/teacher/homework' && extra && typeof extra.teacherHomework === 'function') {
+    html(res, extra.teacherHomework(user, url.searchParams.get('date') || ''));
+    return;
+  }
   if (pathname === '/teacher/homework/detail' && extra && typeof extra.teacherHomeworkDetail === 'function') {
     const id = url.searchParams.get('id');
     const out = extra.teacherHomeworkDetail(user, id);
@@ -204,6 +209,10 @@ async function handleTeacher(req, res, pathname, url, user) {
 
 async function handleParent(req, res, pathname, url, user) {
   const v = loadView('parent');
+  if (pathname === '/parent/ai') {
+    const pai = loadView('parent_ai');
+    if (pai) { html(res, pai.parentAi(user, { c: url.searchParams.get('c'), fresh: url.searchParams.get('new') === '1' })); return; }
+  }
   if (pathname === '/parent/analysis') {
     const pa = loadView('parent_analysis');
     if (pa) { html(res, pa.parentAnalysis(user)); return; }
@@ -214,6 +223,10 @@ async function handleParent(req, res, pathname, url, user) {
     const out = pa && pa.parentAnalysisDetail(user, id);
     if (out) { html(res, out); return; }
     html(res, notFound('分析记录不存在'), 404); return;
+  }
+  if (pathname === '/parent/homework' && v && typeof v.parentHomework === 'function') {
+    const out = v.parentHomework(user, url.searchParams.get('date') || '');
+    if (out) { html(res, out); return; }
   }
   if (pathname === '/parent/homework/detail' && v && typeof v.parentHomeworkDetail === 'function') {
     const id = url.searchParams.get('id');
@@ -411,6 +424,13 @@ async function handleApi(req, res, pathname, url) {
       crud.handleStudentImport(req, res, await parseJsonBody(req), user);
       return;
     }
+    case '/api/admin/dashboard-stats': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      const { getDashboardStats } = require('./admin_stats');
+      json(res, 200, { success: true, stats: getDashboardStats() });
+      return;
+    }
     case '/api/admin/banner/delete': {
       const user = getUser(req);
       if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
@@ -459,6 +479,42 @@ async function handleApi(req, res, pathname, url) {
       crud.handleClassAdd(req, res, await parseJsonBody(req), user);
       return;
     }
+    case '/api/student/update': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleStudentUpdate(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/student/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleStudentDelete(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/teacher/update': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleTeacherUpdate(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/teacher/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleTeacherDelete(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/class/update': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleClassUpdate(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/class/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleClassDelete(req, res, await parseJsonBody(req), user);
+      return;
+    }
     case '/api/parent/bind': {
       const user = getUser(req);
       if (!user || user.role !== 'parent') { json(res, 401, { success: false, error: '无权限' }); return; }
@@ -481,6 +537,18 @@ async function handleApi(req, res, pathname, url) {
       const user = getUser(req);
       if (!user || user.role !== 'parent') { json(res, 401, { success: false, error: '请先登录家长账号' }); return; }
       parentAnalysis.handleDelete(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/parent/ai-chat': {
+      const user = getUser(req);
+      if (!user || user.role !== 'parent') { json(res, 401, { success: false, error: '请先登录家长账号' }); return; }
+      await parentAi.handleChat(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/parent/ai-conversation/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'parent') { json(res, 401, { success: false, error: '请先登录家长账号' }); return; }
+      parentAi.handleConversationDelete(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/password': {

@@ -358,6 +358,21 @@ function createSchema() {
     joined_at TEXT,
     PRIMARY KEY (teacher_id, group_key)
   );
+  -- 家长端 AI 助手对话
+  CREATE TABLE IF NOT EXISTS parent_ai_conversations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id INTEGER NOT NULL,
+    title TEXT,
+    created_at TEXT,
+    updated_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS parent_ai_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT,
+    created_at TEXT
+  );
   `);
 
   // 轻量迁移：给已存在的旧库补列（不改动历史数据）

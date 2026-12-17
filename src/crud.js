@@ -53,6 +53,86 @@ function handleClassAdd(req, res, body, user) {
   json(res, 200, { success: true, id: r.lastInsertRowid });
 }
 
+// ---------- 管理员：学生 / 教师 / 班级 的改与删 ----------
+function handleStudentUpdate(req, res, body, user) {
+  const db = getDB();
+  const id = Number(body.id);
+  const cur = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(id);
+  if (!cur) { json(res, 200, { success: false, error: '学生不存在' }); return; }
+  const name = String(body.name != null ? body.name : cur.name).trim();
+  if (!name) { json(res, 200, { success: false, error: '请填写姓名' }); return; }
+  const no = String(body.student_no != null ? body.student_no : (cur.student_no || '')).trim();
+  if (no && db.prepare('SELECT id FROM users WHERE student_no = ? AND id <> ?').get(no, id)) { json(res, 200, { success: false, error: '学号已存在' }); return; }
+  const classId = Number(body.class_id) || cur.class_id;
+  const phone = body.phone != null ? String(body.phone).trim() : cur.phone;
+  db.prepare('UPDATE users SET name = ?, student_no = ?, class_id = ?, phone = ? WHERE id = ?').run(name, no || null, classId, phone, id);
+  json(res, 200, { success: true });
+}
+
+function handleStudentDelete(req, res, body, user) {
+  const db = getDB();
+  const id = Number(body.id);
+  const cur = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(id);
+  if (!cur) { json(res, 200, { success: false, error: '学生不存在' }); return; }
+  const subIds = db.prepare('SELECT id FROM submissions WHERE student_id = ?').all(id).map((r) => r.id);
+  for (const sid of subIds) db.prepare('DELETE FROM submission_answers WHERE submission_id = ?').run(sid);
+  db.prepare('DELETE FROM submissions WHERE student_id = ?').run(id);
+  db.prepare('DELETE FROM wrong_questions WHERE student_id = ?').run(id);
+  db.prepare('DELETE FROM exam_records WHERE student_id = ?').run(id);
+  db.prepare('DELETE FROM reading_records WHERE student_id = ?').run(id);
+  db.prepare('DELETE FROM parent_children WHERE student_id = ?').run(id);
+  db.prepare('DELETE FROM essay_submissions WHERE student_id = ?').run(id);
+  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  json(res, 200, { success: true });
+}
+
+function handleTeacherUpdate(req, res, body, user) {
+  const db = getDB();
+  const id = Number(body.id);
+  const cur = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'teacher'").get(id);
+  if (!cur) { json(res, 200, { success: false, error: '教师不存在' }); return; }
+  const name = String(body.name != null ? body.name : cur.name).trim();
+  if (!name) { json(res, 200, { success: false, error: '请填写姓名' }); return; }
+  const subjectId = body.subject_id != null && body.subject_id !== '' ? Number(body.subject_id) : cur.subject_id;
+  const phone = body.phone != null ? String(body.phone).trim() : cur.phone;
+  db.prepare('UPDATE users SET name = ?, subject_id = ?, phone = ? WHERE id = ?').run(name, subjectId, phone, id);
+  json(res, 200, { success: true });
+}
+
+function handleTeacherDelete(req, res, body, user) {
+  const db = getDB();
+  const id = Number(body.id);
+  const cur = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'teacher'").get(id);
+  if (!cur) { json(res, 200, { success: false, error: '教师不存在' }); return; }
+  const hw = db.prepare('SELECT COUNT(*) c FROM homework WHERE teacher_id = ?').get(id).c;
+  if (hw > 0) { json(res, 200, { success: false, error: '该教师名下还有 ' + hw + ' 份作业，无法删除' }); return; }
+  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  json(res, 200, { success: true });
+}
+
+function handleClassUpdate(req, res, body, user) {
+  const db = getDB();
+  const id = Number(body.id);
+  const cur = db.prepare('SELECT * FROM classes WHERE id = ?').get(id);
+  if (!cur) { json(res, 200, { success: false, error: '班级不存在' }); return; }
+  const name = String(body.name != null ? body.name : cur.name).trim();
+  if (!name) { json(res, 200, { success: false, error: '请填写班级名称' }); return; }
+  const grade = body.grade != null ? String(body.grade).trim() : cur.grade;
+  db.prepare('UPDATE classes SET name = ?, grade = ? WHERE id = ?').run(name, grade, id);
+  json(res, 200, { success: true });
+}
+
+function handleClassDelete(req, res, body, user) {
+  const db = getDB();
+  const id = Number(body.id);
+  const cur = db.prepare('SELECT * FROM classes WHERE id = ?').get(id);
+  if (!cur) { json(res, 200, { success: false, error: '班级不存在' }); return; }
+  const cnt = db.prepare("SELECT COUNT(*) c FROM users WHERE role = 'student' AND class_id = ?").get(id).c;
+  if (cnt > 0) { json(res, 200, { success: false, error: '该班级还有 ' + cnt + ' 名学生，无法删除' }); return; }
+  db.prepare('DELETE FROM classes WHERE id = ?').run(id);
+  json(res, 200, { success: true });
+}
+
 // 家长：绑定孩子
 function handleParentBind(req, res, body, user) {
   const db = getDB();
@@ -225,4 +305,6 @@ module.exports = {
   handleSubjectAdd, handleSubjectDelete, handleSchoolUpdate, handleSettingsSave,
   handleBannerSave, handleBannerDelete, handleTemplateSave, handleTemplateDelete,
   handleGroupJoin, handleGroupLeave, handleStudentImport,
+  handleStudentUpdate, handleStudentDelete, handleTeacherUpdate, handleTeacherDelete,
+  handleClassUpdate, handleClassDelete,
 };

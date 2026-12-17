@@ -32,7 +32,7 @@
 | **AI 作业分析** | **上传学生作业照片，真实调用 DeepSeek 视觉模型识别手写作答、逐题批改、生成 AI 解析与班级学情** |
 | 班级学情分析 | 每题错误率、需讲解题目汇总（错误率 ≥ 50% 自动标记）、班级平均分 |
 | 学生批改详情 | 原卷图片 + 每题识别答案 / 正确答案 / 解题步骤 |
-| 布置作业 | 上传试卷/练习题照片 → AI 解析作业类型与题目、自动填表 → 老师检查后发布；支持「在线作答」与「图片作业（家长拍照上传）」两种方式 |
+| 布置作业 | 上传试卷/练习题照片 → AI 解析作业类型与题目、自动填表 → 老师检查后发布；支持「在线作答」与「图片作业（家长拍照上传）」两种方式；默认展示当天作业，可切换日期 / 全部历史 |
 | 任务中心 | 批改任务进度、完成 / 删除、跳转扫描 |
 | 作文智批 | AI 作文评分与个性化评语 |
 | 共享题库 / 单题组卷 | 题库浏览、筛选、试卷预览 |
@@ -45,7 +45,8 @@
 | 模块 | 对应路由 |
 |---|---|
 | 孩子学习情况 | `/parent/home` · 孩子学习概览、KPI、成绩列表、各科表现 |
-| 我的作业 | `/parent/homework` · 替孩子在线作答并提交（自动批改） |
+| 我的作业 | `/parent/homework` · 替孩子在线作答并提交（自动批改）；默认展示**今天**的作业，支持日期选择 / 「全部历史」查看历史日期 |
+| **AI 家长助手** | `/parent/ai` · 家长视角 AI 对话（DeepSeek）：推荐问题（作业完成情况 / 劣势学科 / 身心健康 / 错题分析 / 复习计划 / 亲子沟通）+ 关键词；回答基于孩子真实学情 |
 | **作业分析（自主上传）** | `/parent/analysis` · 不管老师有没有布置，家长都可上传作业照片 → AI 识别作答并判对错 → 记录；`/parent/analysis/detail?id=` 看原图 + 逐题作答 / 正确答案 / AI 解析 |
 | 成绩查询 | `/parent/grades` · 成绩列表与趋势 |
 | **错题本** | `/parent/wrong` · 按科目筛选、随机练习、显示答案与解析 |
@@ -58,7 +59,13 @@
 旧的学生端链接（`/student/*`）会 302 跳转到家长端对应页面；学生账号登录会被拒绝并提示使用家长账号。
 
 ### 学校管理端
-数据概览 · 学生管理 · 班级管理 · 教师管理 · 学科管理 · 学校管理 · **AI API 设置** · 数据导入 · Banner 图设置 · 费用管理 · 消息通知 · 系统设置 · 个人中心
+数据概览（折线图 / 饼图 / 三维 3D 柱状图）· 学生管理（增删改查）· 班级管理（增删改查）· 教师管理（增删改查）· 学科管理 · 学校管理 · **AI API 设置** · 数据导入 · Banner 图设置 · 费用管理（真实用量计费）· 消息通知 · 系统设置 · 个人中心
+
+- **数据概览动态图表**：作业批改趋势（近 12 个月折线图：作业提交 + 考试次数）、用户活跃度（近 7 天折线图：登录去重活跃用户 + 当日提交）、批改状态分布饼图、用户角色分布饼图、各班级学生数三维 3D 柱状图、费用使用情况（套餐总额 / 累计消耗 / 本月消耗 / 余额）；每 30 秒自动刷新 KPI，支持「刷新数据」。数据来自 `src/admin_stats.js` 的实时聚合，接口 `POST /api/admin/dashboard-stats`。
+- **学生 / 教师 / 班级 CRUD**：新增、编辑（弹窗回填）、删除（含关联数据清理 / 约束提示：班级有学生、教师有作业时不允许删除）
+  - 学生：`/api/student/add` `/api/student/update` `/api/student/delete`
+  - 教师：`/api/teacher/add` `/api/teacher/update` `/api/teacher/delete`
+  - 班级：`/api/class/add` `/api/class/update` `/api/class/delete`
 
 #### AI API 设置（`/school_admin/ai_settings`）
 管理员可在此页面：
@@ -326,6 +333,8 @@ smartviso/
     ├── homework_ai.js         # 试卷解析 / 家长拍照提交批改 / 作业完成进度
     ├── ai_admin.js            # 管理员 AI 配置 / 连通性测试 / 余额查询
     ├── parent_analysis.js     # 家长自主作业分析：上传 / AI 分析 / 记录
+    ├── parent_ai.js           # 家长端 AI 助手（家长视角 prompt）
+    ├── admin_stats.js         # 管理员数据概览聚合（折线/饼图/3D/费用）
     ├── schedule.js            # 教师日程（日历）
     ├── ai_chat.js             # AI 助手真实对话 + 会话持久化
     ├── ai-seed-data.json      # 二年级口算小测 · 真实 AI 分析结果（种子 fixture）
@@ -339,6 +348,8 @@ smartviso/
         ├── student.js         # 学生端视图（已并入家长端复用）
         ├── parent.js          # 家长端
         ├── parent_analysis.js # 家长端作业分析视图（列表/上传/详情）
+        ├── parent_ai.js       # 家长端 AI 助手视图（推荐问题 + 关键词 + 对话）
+        ├── admin_charts.js    # 管理端图表（多序列折线 / 多色饼图 / 等距 3D 柱状图）
         ├── admin.js           # 学校管理端（含 AI API 设置）
         └── profile.js         # 个人中心
 ```
@@ -384,6 +395,9 @@ smartviso/
 | POST | `/api/parent/bind` `/api/parent/password` | 家长绑定子女 / 改密 |
 | POST | `/api/parent/analysis` `/api/parent/analysis/delete` | 家长自主上传作业照片分析 / 删除记录 |
 | POST | `/api/password` | 任意角色修改密码 |
+| POST | `/api/student/update` `/api/student/delete` `/api/teacher/update` `/api/teacher/delete` `/api/class/update` `/api/class/delete` | 管理员：学生/教师/班级 改、删 |
+| POST | `/api/admin/dashboard-stats` | 管理员数据概览聚合（折线/饼图/3D/费用） |
+| POST | `/api/parent/ai-chat` `/api/parent/ai-conversation/delete` | 家长端 AI 助手对话 / 删除会话 |
 | POST | `/api/admin/ai-settings` `/api/admin/ai-settings/save` `/api/admin/ai-settings/test` `/api/admin/ai-settings/balance` | 管理员：AI API 设置 / 保存并测试 / 连通性 / 余额 |
 | POST | `/api/schedule/create` `/api/schedule/delete` | 教师日程（日历）新增 / 删除 |
 | POST | `/api/teacher/ai-chat` `/api/teacher/ai-conversation/delete` | AI 助手真实对话（DeepSeek）/ 删除会话 |
@@ -422,6 +436,7 @@ smartviso/
 | `ai_scan_questions` | 每题 AI 识别结果（算式/学生作答/正确答案/对错/解析） |
 | `parent_analyses` | 家长自主作业分析记录（学生姓名/得分/评语/原图） |
 | `parent_analysis_questions` | 自主分析逐题结果（题干/作答/正确答案/对错/解析） |
+| `parent_ai_conversations` / `parent_ai_messages` | 家长端 AI 助手会话与消息 |
 | `schedules` | 教师日程（日历） |
 | `ai_conversations` / `ai_messages` | AI 助手会话与消息 |
 | `banners` | 管理端 Banner 图 |
@@ -519,6 +534,7 @@ node test_ai_and_parent.js  # AI 作业分析页面 + 上传 API 真实调用 + 
 node test_homework_ai_flow.js # 上传试卷→AI解析→发布图片作业→家长拍照提交→双端查看（真实调用 API）
 node test_parent_analysis.js  # 家长自主上传作业照片 → AI 分析 → 记录 / 详情（真实调用 API）
 node test_dashboard_features.js # 工作台日程 / AI 助手真实对话 / 模板 / 协作群 / 管理端 Banner
+node test_admin_crud_charts.js  # 管理员 CRUD / dashboard 图表 / 作业日期筛选 / 家长 AI 助手
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由
 node test_admin_routes.js   # 管理员路由
