@@ -260,6 +260,35 @@ function createSchema() {
     is_correct INTEGER DEFAULT 0,
     analysis TEXT
   );
+  -- 家长端自主作业分析（无需老师布置）：每次上传一份作业照片的分析记录
+  CREATE TABLE IF NOT EXISTS parent_analyses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id INTEGER NOT NULL,
+    student_id INTEGER,
+    title TEXT,
+    image_path TEXT,
+    student_name TEXT,
+    subject TEXT,
+    score REAL DEFAULT 0,
+    total REAL DEFAULT 100,
+    correct_count INTEGER DEFAULT 0,
+    wrong_count INTEGER DEFAULT 0,
+    summary TEXT,
+    knowledge_points TEXT,
+    model TEXT,
+    raw_json TEXT,
+    created_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS parent_analysis_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    analysis_id INTEGER NOT NULL,
+    no INTEGER,
+    content TEXT,
+    student_answer TEXT,
+    correct_answer TEXT,
+    is_correct INTEGER DEFAULT 0,
+    analysis TEXT
+  );
   `);
 
   // 轻量迁移：给已存在的旧库补列（不改动历史数据）

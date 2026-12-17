@@ -9,6 +9,7 @@ const scan = require('./scan');
 const aiScan = require('./ai_scan');
 const homeworkAi = require('./homework_ai');
 const aiAdmin = require('./ai_admin');
+const parentAnalysis = require('./parent_analysis');
 const aiViews = require('./views/ai_views');
 const scanViews = require('./views/scan_views');
 const crud = require('./crud');
@@ -198,6 +199,17 @@ async function handleTeacher(req, res, pathname, url, user) {
 
 async function handleParent(req, res, pathname, url, user) {
   const v = loadView('parent');
+  if (pathname === '/parent/analysis') {
+    const pa = loadView('parent_analysis');
+    if (pa) { html(res, pa.parentAnalysis(user)); return; }
+  }
+  if (pathname === '/parent/analysis/detail') {
+    const pa = loadView('parent_analysis');
+    const id = Number(url.searchParams.get('id')) || 0;
+    const out = pa && pa.parentAnalysisDetail(user, id);
+    if (out) { html(res, out); return; }
+    html(res, notFound('分析记录不存在'), 404); return;
+  }
   if (pathname === '/parent/homework/detail' && v && typeof v.parentHomeworkDetail === 'function') {
     const id = url.searchParams.get('id');
     const out = v.parentHomeworkDetail(user, id);
@@ -386,6 +398,18 @@ async function handleApi(req, res, pathname, url) {
       const user = getUser(req);
       if (!user || user.role !== 'parent') { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleParentPassword(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/parent/analysis': {
+      const user = getUser(req);
+      if (!user || user.role !== 'parent') { json(res, 401, { success: false, error: '请先登录家长账号' }); return; }
+      await parentAnalysis.handleAnalyze(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/parent/analysis/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'parent') { json(res, 401, { success: false, error: '请先登录家长账号' }); return; }
+      parentAnalysis.handleDelete(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/password': {

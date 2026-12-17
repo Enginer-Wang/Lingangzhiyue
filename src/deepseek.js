@@ -333,8 +333,74 @@ async function testConnection(timeoutMs = 30000) {
   }
 }
 
+// 通用作业照片分析（家长自主上传：口算 / 练习册 / 试卷等任意作业）
+const FREE_ANALYZE_PROMPT = `你是一位有耐心的小学老师，正在批改学生上传的作业照片（可能是口算、练习册、试卷等任意作业）。
+请逐题识别并判断对错，严格输出 JSON（不要输出 JSON 以外的任何文字）：
+{
+  "student_name": "学生姓名（看作业本抬头；辨认不出则填空字符串）",
+  "title": "作业标题（从图片中提取，例如 口算练习 / 第三单元练习；没有则概括）",
+  "subject": "学科（如 数学 / 语文）",
+  "problems": [
+    {
+      "no": 1,
+      "content": "24÷8 = ____",
+      "student_answer": "3",
+      "correct_answer": "3",
+      "is_correct": true,
+      "analysis": "一句简短的解题思路或错因"
+    }
+  ],
+  "summary": "一句总体评价",
+  "knowledge_points": ["本页考查的知识点"]
+}
+规则：
+1. content 写完整题干（不含学生手写答案）；student_answer 是学生写的答案，按原样抄录。
+2. correct_answer 是正确答案；is_correct 表示学生作答是否正确（true / false）。
+3. 学生没有作答的题：student_answer 填空字符串，is_correct 填 false。
+4. 字迹无法辨认：student_answer 填 "无法辨认"，is_correct 填 false。
+5. 只批改学生实际写了作答的题目，空白题不用列出。
+6. 必须输出合法 JSON。`;
+
+function normalizeFreeProblems(arr) {
+  const out = [];
+  (Array.isArray(arr) ? arr : []).forEach((p, i) => {
+    if (!p || typeof p !== 'object') return;
+    out.push({
+      no: Number(p.no || p.index || i + 1) || i + 1,
+      content: String(p.content || p.expression || p.question || '').trim(),
+      student_answer: String(p.student_answer != null ? p.student_answer : (p.answer != null ? p.answer : '')).trim(),
+      correct_answer: String(p.correct_answer || p.right_answer || '').trim(),
+      is_correct: normBool(p.is_correct != null ? p.is_correct : p.correct),
+      analysis: String(p.analysis || p.explanation || p.solution || '').trim(),
+    });
+  });
+  return out;
+}
+
+async function analyzeFreeformHomework({ dataUrl, timeoutMs }) {
+  const messages = [
+    { role: 'system', content: '你是严谨的小学老师兼作业批改助手。只输出 JSON。' },
+    { role: 'user', content: [{ type: 'text', text: FREE_ANALYZE_PROMPT }, { type: 'image_url', image_url: { url: dataUrl } }] },
+  ];
+  const t0 = Date.now();
+  const r = await chatCompletion(messages, { max_tokens: 4000, json: true, timeoutMs: timeoutMs || 180000 });
+  const parsed = extractJson(r.content);
+  if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
+  const problems = normalizeFreeProblems(parsed.problems || parsed.questions || []);
+  return {
+    student_name: String(parsed.student_name || '').trim(),
+    title: String(parsed.title || '').trim(),
+    subject: String(parsed.subject || '').trim(),
+    problems,
+    summary: String(parsed.summary || '').trim(),
+    knowledge_points: Array.isArray(parsed.knowledge_points) ? parsed.knowledge_points.map(String).slice(0, 8) : [],
+    model: r.model, ms: Date.now() - t0,
+  };
+}
+
 module.exports = {
   getConfig, chatCompletion, analyzeHomeworkPhoto, extractJson, normalizeResult,
   parseHomeworkImage, gradePhotoSubmission, normalizeParsed,
   maskKey, saveConfig, getBalance, testConnection,
+  analyzeFreeformHomework, normalizeFreeProblems,
 };

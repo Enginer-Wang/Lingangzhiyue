@@ -46,6 +46,7 @@
 |---|---|
 | 孩子学习情况 | `/parent/home` · 孩子学习概览、KPI、成绩列表、各科表现 |
 | 我的作业 | `/parent/homework` · 替孩子在线作答并提交（自动批改） |
+| **作业分析（自主上传）** | `/parent/analysis` · 不管老师有没有布置，家长都可上传作业照片 → AI 识别作答并判对错 → 记录；`/parent/analysis/detail?id=` 看原图 + 逐题作答 / 正确答案 / AI 解析 |
 | 成绩查询 | `/parent/grades` · 成绩列表与趋势 |
 | **错题本** | `/parent/wrong` · 按科目筛选、随机练习、显示答案与解析 |
 | 学习报告 | `/parent/report` · 成绩趋势、综合得分、各科表现、学习建议（可打印） |
@@ -205,6 +206,32 @@ EOF
 
 ---
 
+## 家长端「作业分析」（自主上传，无需老师布置）
+
+**入口**：家长端侧栏 / 首页快捷卡 →「作业分析」(`/parent/analysis`)
+
+```
+家长选择作业照片（口算 / 练习册 / 试卷…任意作业）
+  → POST /api/parent/analysis { dataUrl, title? }
+  → 保存原图到 public/images/ai-uploads/<日期>/
+  → DeepSeek 通用作业批改 prompt（analyzeFreeformHomework）
+       返回：student_name / title / subject / problems[{no,content,student_answer,correct_answer,is_correct,analysis}]
+             / summary / knowledge_points
+  → 写入 parent_analyses + parent_analysis_questions（按家长隔离，仅本人可见）
+  → 列表页展示历史记录：标题 / 学科 / 得分 / 对错数 / 时间 / 缩略图
+  → 详情页 /parent/analysis/detail?id=：原图 + 得分 + 总评 + 知识点 + 逐题作答/正确答案/AI 解析
+```
+
+| 方法 | 路由 | 说明 |
+|---|---|---|
+| POST | `/api/parent/analysis` | 家长自主上传作业照片 → AI 分析作答 → 记录 |
+| POST | `/api/parent/analysis/delete` | 删除自己的分析记录 |
+
+数据表：`parent_analyses`（每次上传一条记录）、`parent_analysis_questions`（逐题结果）。
+家长端页面统计：分析记录数 / 平均正确率 / 累计错题数。
+
+---
+
 ## 演示账号
 
 密码统一为 `123456`。
@@ -263,6 +290,7 @@ smartviso/
     ├── ai_scan.js             # 真实 AI 作业分析：上传 / 批改 / 入库 / 分析
     ├── homework_ai.js         # 试卷解析 / 家长拍照提交批改 / 作业完成进度
     ├── ai_admin.js            # 管理员 AI 配置 / 连通性测试 / 余额查询
+    ├── parent_analysis.js     # 家长自主作业分析：上传 / AI 分析 / 记录
     ├── ai-seed-data.json      # 二年级口算小测 · 真实 AI 分析结果（种子 fixture）
     └── views/
         ├── login.js           # 登录页
@@ -273,6 +301,7 @@ smartviso/
         ├── ai_views.js        # AI 作业分析：上传 / 报告 / 原卷详情
         ├── student.js         # 学生端视图（已并入家长端复用）
         ├── parent.js          # 家长端
+        ├── parent_analysis.js # 家长端作业分析视图（列表/上传/详情）
         ├── admin.js           # 学校管理端（含 AI API 设置）
         └── profile.js         # 个人中心
 ```
@@ -287,7 +316,7 @@ smartviso/
 |---|---|
 | 公共 | `/` `/login` `/parent/index` `/register` `/forgot_password` `/logout` `/profile` |
 | 教师 | `/teacher/dashboard` `/teacher/workbench` `/teacher/tasks` `/teacher/homework` `/teacher/homework/detail?id=` `/teacher/ai-check` `/teacher/ai-check/report?id=` `/teacher/ai-check/item?id=` `/teacher/scan`（→ ai-check） `/teacher/scan/class?id=` `/teacher/scan/student?id=` `/teacher/cards` `/teacher/essay` `/teacher/reading` `/teacher/picker` `/teacher/learning_analytics` `/teacher/risk_students` `/teacher/grading_records` `/teacher/question_bank` `/teacher/question_bank/paper_center` `/teacher/groups` `/teacher/combo_list` `/teacher/video_courses` `/teacher/classes` `/game/random_picker` `/teacher/dashboard?page=game` `/teacher/dashboard?page=shixiaozhi` |
-| 家长 | `/parent/home` `/parent` `/parent/homework` `/parent/homework/detail?id=` `/parent/grades` `/parent/wrong` `/parent/report` `/parent/video` `/parent/paper` `/parent/profile` `/parent/scan/detail?id=` |
+| 家长 | `/parent/home` `/parent` `/parent/homework` `/parent/homework/detail?id=` `/parent/analysis` `/parent/analysis/detail?id=` `/parent/grades` `/parent/wrong` `/parent/report` `/parent/video` `/parent/paper` `/parent/profile` `/parent/scan/detail?id=` |
 | 家长（原学生端） | 旧链接 `/student/*` 302 → `/parent/*`；`/student/login` → `/parent/index` |
 | 管理员 | `/school_admin/dashboard` `/school_admin/students` `/school_admin/classes` `/school_admin/teachers` `/school_admin/subjects` `/school_admin/school` `/school_admin/import` `/school_admin/workbench_banners` `/school_admin/finance` `/school_admin/notifications` `/school_admin/settings` `/school_admin/ai_settings` `/school_admin/profile` |
 
@@ -316,6 +345,7 @@ smartviso/
 | POST | `/api/subject/add` `/api/subject/delete` | 学科管理 |
 | POST | `/api/school/update` `/api/settings/save` | 学校与系统设置 |
 | POST | `/api/parent/bind` `/api/parent/password` | 家长绑定子女 / 改密 |
+| POST | `/api/parent/analysis` `/api/parent/analysis/delete` | 家长自主上传作业照片分析 / 删除记录 |
 | POST | /api/password | 任意角色修改密码 |
 | POST | /api/admin/ai-settings /api/admin/ai-settings/save /api/admin/ai-settings/test /api/admin/ai-settings/balance | 管理员：AI API 设置 / 保存并测试 / 连通性 / 余额 |
 | POST | `/api/invite/create` `/api/invite/disable` | 邀请码 |
@@ -347,6 +377,8 @@ smartviso/
 | `ai_scans` | AI 作业分析任务（一次批量上传） |
 | `ai_scan_items` | 每张照片的分析结果（学生姓名/得分/评语/原图） |
 | `ai_scan_questions` | 每题 AI 识别结果（算式/学生作答/正确答案/对错/解析） |
+| `parent_analyses` | 家长自主作业分析记录（学生姓名/得分/评语/原图） |
+| `parent_analysis_questions` | 自主分析逐题结果（题干/作答/正确答案/对错/解析） |
 | `sessions` | 会话 |
 
 ---
@@ -437,6 +469,7 @@ styles.css → appearance.css → night.css → app.css → theme.css
 node smoke_test.js          # 全角色页面冒烟 + 学生端下线跳转校验
 node test_ai_and_parent.js  # AI 作业分析页面 + 上传 API 真实调用 + 家长端合并后的页面
 node test_homework_ai_flow.js # 上传试卷→AI解析→发布图片作业→家长拍照提交→双端查看（真实调用 API）
+node test_parent_analysis.js  # 家长自主上传作业照片 → AI 分析 → 记录 / 详情（真实调用 API）
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由
 node test_admin_routes.js   # 管理员路由
