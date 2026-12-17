@@ -12,7 +12,7 @@ const qrStore = new Map();
 
 function roleDashboard(role) {
   switch (role) {
-    case 'student': return '/student/dashboard';
+    case 'student': return '/parent/home';
     case 'parent': return '/parent/home';
     case 'admin': return '/school_admin/dashboard';
     default: return '/teacher/dashboard';
@@ -51,6 +51,9 @@ async function handleLogin(req, res, body) {
 
   if (!user) {
     redirect(res, '/login?err=' + encodeURIComponent('用户名或密码错误')); return;
+  }
+  if (user.role === 'student') {
+    redirect(res, '/login?err=' + encodeURIComponent('学生端已合并至家长端，请使用家长账号登录查看学习情况')); return;
   }
   const remember = body.remember === '1' || body.remember === 'on';
   const sess = createSession(user.id, remember);
@@ -167,14 +170,20 @@ function handleQrcodeConfirm(req, res, body) {
   json(res, 200, { success: true });
 }
 
-// 在线作业提交 + AI 自动批改
+// 在线作业提交 + AI 自动批改（学生端已并入家长端：家长可为绑定的孩子提交）
 function handleHomeworkSubmit(req, res, body, user) {
   const db = getDB();
+  let studentId = user.id;
+  if (user.role === 'parent') {
+    const ch = db.prepare('SELECT student_id FROM parent_children WHERE parent_id = ? ORDER BY id LIMIT 1').get(user.id);
+    if (!ch) { json(res, 200, { success: false, error: '尚未绑定孩子，无法提交作业' }); return; }
+    studentId = ch.student_id;
+  }
   const homework = db.prepare('SELECT * FROM homework WHERE id = ?').get(body.homework_id);
   if (!homework) { json(res, 200, { success: false, error: '作业不存在' }); return; }
   const existing = db.prepare('SELECT id FROM submissions WHERE homework_id = ? AND student_id = ?')
-    .get(body.homework_id, user.id);
-  if (existing) { json(res, 200, { success: false, error: '你已提交过该作业' }); return; }
+    .get(body.homework_id, studentId);
+  if (existing) { json(res, 200, { success: false, error: '已提交过该作业' }); return; }
 
   const questions = db.prepare('SELECT * FROM questions WHERE homework_id = ? ORDER BY idx').all(body.homework_id);
   if (!questions.length) { json(res, 200, { success: false, error: '该作业暂无题目' }); return; }
@@ -187,7 +196,7 @@ function handleHomeworkSubmit(req, res, body, user) {
   const insWrong = db.prepare('INSERT INTO wrong_questions (student_id, question_id, subject_id, source, created_at) VALUES (?, ?, ?, ?, ?)');
   const now = todayStr() + ' ' + new Date().toTimeString().slice(0, 8);
 
-  const subId = insSub.run(body.homework_id, user.id, 'graded', 0, now).lastInsertRowid;
+  const subId = insSub.run(body.homework_id, studentId, 'graded', 0, now).lastInsertRowid;
   let totalScore = 0;
   const results = [];
   for (const q of questions) {
@@ -195,7 +204,7 @@ function handleHomeworkSubmit(req, res, body, user) {
     const r = q.type === 'short' ? gradeShort(q, ua) : gradeObjective(q, ua);
     insAns.run(subId, q.id, ua, r.correct, r.score);
     totalScore += r.score;
-    if (!r.correct) insWrong.run(user.id, q.id, homework.subject_id, homework.title, todayStr());
+    if (!r.correct) insWrong.run(studentId, q.id, homework.subject_id, homework.title, todayStr());
     results.push({ question_id: q.id, type: q.type, correct: r.correct, score: r.score, answer: q.answer });
   }
   const total = questions.reduce((s, q) => s + q.score, 0);

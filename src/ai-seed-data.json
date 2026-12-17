@@ -1,0 +1,528 @@
+{
+  "title": "二年级口算小测（AI 批改）",
+  "subject_name": "数学",
+  "created_at": "2026-12-17",
+  "model": "deepseek-flash",
+  "items": [
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/1tmk3n51gy9r1aekzz1hl2ml4_0.jpg",
+      "student_name": "王斐悦",
+      "score": 100,
+      "total": 100,
+      "correct_count": 5,
+      "wrong_count": 0,
+      "summary": "本页5道口算题全部正确，书写工整，表内乘除法和有余数除法掌握扎实，很棒！",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "用乘法口诀“三八二十四”得出 24÷8=3，计算正确。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6……3",
+          "correct_answer": "6……3",
+          "is_correct": true,
+          "analysis": "7×6=42，45-42=3，余数3小于除数7，商和余数都正确。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷9",
+          "student_answer": "4",
+          "correct_answer": "4",
+          "is_correct": true,
+          "analysis": "用乘法口诀“四九三十六”得出 36÷9=4，计算正确。"
+        },
+        {
+          "no": 4,
+          "expression": "8×7",
+          "student_answer": "56",
+          "correct_answer": "56",
+          "is_correct": true,
+          "analysis": "用乘法口诀“七八五十六”得出 8×7=56，计算正确。"
+        },
+        {
+          "no": 5,
+          "expression": "3×5",
+          "student_answer": "15",
+          "correct_answer": "15",
+          "is_correct": true,
+          "analysis": "用乘法口诀“三五十五”得出 3×5=15，计算正确。"
+        }
+      ]
+    },
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/299ykst50ifyhsc9fka96e5tl_0.jpg",
+      "student_name": "鞠佳怡",
+      "score": 80,
+      "total": 100,
+      "correct_count": 4,
+      "wrong_count": 1,
+      "summary": "前四题计算全部正确，口诀运用熟练；最后一题乘法口诀记忆有误，需加强五五二十五的练习。",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "口诀三八二十四，24÷8=3。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6……3",
+          "correct_answer": "6……3",
+          "is_correct": true,
+          "analysis": "六七四十二，45-42=3，商6余3，余数小于除数，正确。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷9",
+          "student_answer": "4",
+          "correct_answer": "4",
+          "is_correct": true,
+          "analysis": "口诀四九三十六，36÷9=4。"
+        },
+        {
+          "no": 4,
+          "expression": "8×7",
+          "student_answer": "56",
+          "correct_answer": "56",
+          "is_correct": true,
+          "analysis": "口诀七八五十六，计算正确。"
+        },
+        {
+          "no": 5,
+          "expression": "5×5",
+          "student_answer": "15",
+          "correct_answer": "25",
+          "is_correct": false,
+          "analysis": "口诀应为五五二十五，误算成15，可能把5×5与3×5混淆。"
+        }
+      ]
+    },
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/3rhg2wmnpkkumfvqs9momcnpg_0.jpg",
+      "student_name": "孔安安",
+      "score": 80,
+      "total": 100,
+      "correct_count": 4,
+      "wrong_count": 1,
+      "summary": "共5题，对4题错1题，除法和有余数除法掌握较好，乘法口诀还需多背诵练习。",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "用乘法口诀三八二十四，24÷8=3，计算正确。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6……3",
+          "correct_answer": "6……3",
+          "is_correct": true,
+          "analysis": "六七四十二，45-42=3，商6余3，余数比除数小，正确。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷9",
+          "student_answer": "4",
+          "correct_answer": "4",
+          "is_correct": true,
+          "analysis": "用乘法口诀四九三十六，36÷9=4，计算正确。"
+        },
+        {
+          "no": 4,
+          "expression": "8×7",
+          "student_answer": "66",
+          "correct_answer": "56",
+          "is_correct": false,
+          "analysis": "七八五十六，得数应为56，写成66，乘法口诀记忆有误。"
+        },
+        {
+          "no": 5,
+          "expression": "3×5",
+          "student_answer": "15",
+          "correct_answer": "15",
+          "is_correct": true,
+          "analysis": "三五十五，乘法口诀运用正确。"
+        }
+      ]
+    },
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/3zodj41fi3b98lwbj4cyjxg7z_0.jpg",
+      "student_name": "岳峻宇",
+      "score": 60,
+      "total": 100,
+      "correct_count": 3,
+      "wrong_count": 2,
+      "summary": "共5题，做对3题，表内乘除法基本掌握，但口诀还需加强练习，注意看清运算符号。",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "想乘法口诀：三八二十四，所以24÷8=3。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6……3",
+          "correct_answer": "6……3",
+          "is_correct": true,
+          "analysis": "六乘七等于四十二，45减42等于3，余数小于除数，正确。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷4",
+          "student_answer": "4",
+          "correct_answer": "9",
+          "is_correct": false,
+          "analysis": "四乘九等于三十六，所以36÷4=9，写成了4，口诀不熟练。"
+        },
+        {
+          "no": 4,
+          "expression": "8×7",
+          "student_answer": "56",
+          "correct_answer": "56",
+          "is_correct": true,
+          "analysis": "七八五十六，正确。"
+        },
+        {
+          "no": 5,
+          "expression": "3×5",
+          "student_answer": "35",
+          "correct_answer": "15",
+          "is_correct": false,
+          "analysis": "三五十五，学生把答案写成了35，把乘号当成了连写数字，应得15。"
+        }
+      ]
+    },
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/4knbqez6wqr76fpqbeygpplat_0.jpg",
+      "student_name": "孙亦点",
+      "score": 100,
+      "total": 100,
+      "correct_count": 5,
+      "wrong_count": 0,
+      "summary": "本页的5道口算题全部做对，书写工整，TABLE内乘法和有余数的除法掌握得非常扎实，请继续保持！",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "依据乘法口诀三八二十四，8×3=24，因此24÷8=3，计算正确。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6……3",
+          "correct_answer": "6……3",
+          "is_correct": true,
+          "analysis": "根据乘法口诀六七四十二，7×6=42，余数为45–42=3，且余数3小于除数7，所以商6余3，计算正确。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷9",
+          "student_answer": "4",
+          "correct_answer": "4",
+          "is_correct": true,
+          "analysis": "根据乘法口诀四九三十六，9×4=36，因此36÷9=4，计算正确。"
+        },
+        {
+          "no": 4,
+          "expression": "8×7",
+          "student_answer": "56",
+          "correct_answer": "56",
+          "is_correct": true,
+          "analysis": "根据乘法口诀七八五十六，因此8×7=56，计算正确。"
+        },
+        {
+          "no": 5,
+          "expression": "3×5",
+          "student_answer": "15",
+          "correct_answer": "15",
+          "is_correct": true,
+          "analysis": "根据乘法口诀三五十五，因此3×5=15，计算正确。"
+        }
+      ]
+    },
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/4yt3wrpk64phj6gegkkvmj8d_0.jpg",
+      "student_name": "任子超",
+      "score": 60,
+      "total": 100,
+      "correct_count": 3,
+      "wrong_count": 2,
+      "summary": "学生姓名辨认存疑；5道题对3道，乘法和除法口诀总体掌握较好，错的两道乘法题都是把积记错或写错，建议多背乘法口诀并检查计算结果。",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "想乘法口诀三八二十四，24÷8=3，正确。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6……3",
+          "correct_answer": "6……3",
+          "is_correct": true,
+          "analysis": "六七四十二，45-42=3，余3小于除数7，商6余3正确。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷9",
+          "student_answer": "4",
+          "correct_answer": "4",
+          "is_correct": true,
+          "analysis": "想乘法口诀四九三十六，36÷9=4，正确。"
+        },
+        {
+          "no": 4,
+          "expression": "7×8",
+          "student_answer": "58",
+          "correct_answer": "56",
+          "is_correct": false,
+          "analysis": "口诀“七八五十六”，把56错写成58，应该是56。"
+        },
+        {
+          "no": 5,
+          "expression": "3×5",
+          "student_answer": "16",
+          "correct_answer": "15",
+          "is_correct": false,
+          "analysis": "口诀“三五十五”，把15错写成16，应该是15。"
+        }
+      ]
+    },
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/5jnnmw7y2m07zi3g4bkeagq3o_0.jpg",
+      "student_name": "王以熙",
+      "score": 80,
+      "total": 100,
+      "correct_count": 4,
+      "wrong_count": 1,
+      "summary": "本页共5题，做对4题，表内乘除法掌握得很好，只需注意有余数除法中余数一定要比除数小。",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "想乘法口诀三八二十四，24÷8=3，计算正确。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6……15",
+          "correct_answer": "6……3",
+          "is_correct": false,
+          "analysis": "想六七四十二，45-42=3，所以商6余3；余数必须小于除数7，不能写成15。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷9",
+          "student_answer": "4",
+          "correct_answer": "4",
+          "is_correct": true,
+          "analysis": "想乘法口诀四九三十六，36÷9=4，计算正确。"
+        },
+        {
+          "no": 4,
+          "expression": "8×7",
+          "student_answer": "56",
+          "correct_answer": "56",
+          "is_correct": true,
+          "analysis": "依据乘法口诀七八五十六，计算正确。"
+        },
+        {
+          "no": 5,
+          "expression": "3×5",
+          "student_answer": "15",
+          "correct_answer": "15",
+          "is_correct": true,
+          "analysis": "依据乘法口诀三五十五，计算正确。"
+        }
+      ]
+    },
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/5kkmjfmnx0rw472331f4x6ysb_0.jpg",
+      "student_name": "王庆威",
+      "score": 80,
+      "total": 100,
+      "correct_count": 4,
+      "wrong_count": 1,
+      "summary": "共5题，做对4题；除法口算和有余数的除法掌握得很好，但乘法口诀“七八五十六”记错了一题，需加强乘法口诀的背诵。",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "想乘法口诀“三八二十四”，24÷8=3，正确。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6……3",
+          "correct_answer": "6……3",
+          "is_correct": true,
+          "analysis": "7×6=42，45-42=3，所以商6余3，余数比除数小，正确。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷9",
+          "student_answer": "4",
+          "correct_answer": "4",
+          "is_correct": true,
+          "analysis": "想乘法口诀“四九三十六”，36÷9=4，正确。"
+        },
+        {
+          "no": 4,
+          "expression": "8×7",
+          "student_answer": "54",
+          "correct_answer": "56",
+          "is_correct": false,
+          "analysis": "乘法口诀应为“七八五十六”，学生写成了54，请再背一遍口诀。"
+        },
+        {
+          "no": 5,
+          "expression": "3×5",
+          "student_answer": "15",
+          "correct_answer": "15",
+          "is_correct": true,
+          "analysis": "想乘法口诀“三五十五”，3×5=15，正确。"
+        }
+      ]
+    },
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/6zh8het25k1z2pusvxfj2dbkh_0.jpg",
+      "student_name": "张煜昕",
+      "score": 100,
+      "total": 100,
+      "correct_count": 5,
+      "wrong_count": 0,
+      "summary": "本页5题全部正确，表内乘除法和有余数除法掌握得扎实，书写较工整，继续保持！",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "想乘法口诀：三八二十四，所以24÷8=3。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6……3",
+          "correct_answer": "6……3",
+          "is_correct": true,
+          "analysis": "六七四十二，45-42=3，商为6，余数为3，余数小于除数7，正确。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷9",
+          "student_answer": "4",
+          "correct_answer": "4",
+          "is_correct": true,
+          "analysis": "想乘法口诀：四九三十六，所以36÷9=4。"
+        },
+        {
+          "no": 4,
+          "expression": "8×7",
+          "student_answer": "56",
+          "correct_answer": "56",
+          "is_correct": true,
+          "analysis": "七八五十六，计算正确。"
+        },
+        {
+          "no": 5,
+          "expression": "3×5",
+          "student_answer": "15",
+          "correct_answer": "15",
+          "is_correct": true,
+          "analysis": "三五十五，计算正确。"
+        }
+      ]
+    },
+    {
+      "image_path": "/images/ai-uploads/2nj-kousuan/q8uyvzhkrkzismwj0ahdwxrc_0.jpg",
+      "student_name": "潘子贤",
+      "score": 80,
+      "total": 100,
+      "correct_count": 4,
+      "wrong_count": 1,
+      "summary": "5道题中4道正确，表内乘除法掌握较好；注意有余数的除法要写出余数。",
+      "model": "deepseek-flash",
+      "problems": [
+        {
+          "no": 1,
+          "expression": "24÷8",
+          "student_answer": "3",
+          "correct_answer": "3",
+          "is_correct": true,
+          "analysis": "想乘法口诀三八二十四，商是3。"
+        },
+        {
+          "no": 2,
+          "expression": "45÷7",
+          "student_answer": "6",
+          "correct_answer": "6……3",
+          "is_correct": false,
+          "analysis": "45÷7=6……3，有余数，只写商6、漏写余数3。"
+        },
+        {
+          "no": 3,
+          "expression": "36÷9",
+          "student_answer": "4",
+          "correct_answer": "4",
+          "is_correct": true,
+          "analysis": "四九三十六，商是4。"
+        },
+        {
+          "no": 4,
+          "expression": "8×7",
+          "student_answer": "56",
+          "correct_answer": "56",
+          "is_correct": true,
+          "analysis": "七八五十六，计算正确。"
+        },
+        {
+          "no": 5,
+          "expression": "3×5",
+          "student_answer": "15",
+          "correct_answer": "15",
+          "is_correct": true,
+          "analysis": "三五十五，计算正确，答数字迹稍潦草。"
+        }
+      ]
+    }
+  ]
+}

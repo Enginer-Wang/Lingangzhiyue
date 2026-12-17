@@ -18,7 +18,7 @@ function workbench(user) {
   const apps = [
     ['/teacher/homework', 'fa-clipboard-list', '#4f7cf7', '布置作业', '创建在线作业，支持多题型与文档导入'],
     ['/teacher/tasks', 'fa-list-check', '#2fa978', '任务中心', '管理批改任务与扫描作业'],
-    ['/teacher/scan', 'fa-file-import', '#f08a3c', '扫描上传', '答题卡扫描上传，AI 自动批改'],
+    ['/teacher/ai-check', 'fa-file-import', '#f08a3c', 'AI 作业分析', '上传作业照片，DeepSeek 视觉模型真实识别批改'],
     ['/teacher/essay', 'fa-pen-nib', '#8b5cf6', '作文智批', 'AI 作文评分与评语生成'],
     ['/teacher/reading', 'fa-book-open', '#06b6d4', 'AI晨读', '单词跟读，提升听说能力'],
     ['/game/random_picker', 'fa-shuffle', '#ec4899', '随机抽选器', '课堂随机点名与抽选'],

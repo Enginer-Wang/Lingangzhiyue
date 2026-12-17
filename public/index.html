@@ -102,7 +102,7 @@ a, button { cursor:pointer; }
 .tech .txt .points .pt i { color:var(--cyan); margin-top:3px; }
 
 /* 角色入口 */
-.roles { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+.roles { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; }
 .role { padding:28px 22px; border-radius:20px; background:var(--glass); border:1px solid var(--line); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); transition:all .32s var(--ease); text-align:center; }
 .role:hover { transform:translateY(-6px); box-shadow:0 0 36px rgba(37,99,235,0.4); border-color:rgba(96,165,250,0.5); }
 .role .ico { width:52px; height:52px; border-radius:15px; display:flex; align-items:center; justify-content:center; font-size:1.3rem; color:#fff; margin:0 auto 14px; background:linear-gradient(135deg,#2563eb,#1e3a8a); box-shadow:0 0 24px rgba(37,99,235,0.5); }
@@ -147,7 +147,7 @@ footer { padding:44px 24px; text-align:center; color:var(--sub); font-size:0.85r
     <div class="metric"><div class="num">99%+</div><div class="lbl">客观题识别准确率</div></div>
     <div class="metric"><div class="num">1.2s</div><div class="lbl">单份批改耗时</div></div>
     <div class="metric"><div class="num">6 大类</div><div class="lbl">题型覆盖</div></div>
-    <div class="metric"><div class="num">4 端</div><div class="lbl">教师 / 学生 / 家长 / 管理</div></div>
+    <div class="metric"><div class="num">3 端</div><div class="lbl">教师 / 家长 / 管理</div></div>
   </div>
 </section>
 
@@ -162,9 +162,9 @@ footer { padding:44px 24px; text-align:center; color:var(--sub); font-size:0.85r
   <h2 class="reveal">核心能力</h2>
   <p class="desc reveal">AI 驱动的智慧批改与学情分析，覆盖教与学的全流程</p>
   <div class="grid3">
-    <div class="fcard reveal tilt"><span class="num-badge">01</span><div class="ico"><i class="fas fa-camera-retro"></i></div><div class="t">拍照识别 · 自动批改</div><div class="d">批量扫描上传答题卡，自动识别学科与作业，笔迹识别 + 智能判分，覆盖选择、填空、判断、简答、作文六大题型。</div></div>
+    <div class="fcard reveal tilt"><span class="num-badge">01</span><div class="ico"><i class="fas fa-camera-retro"></i></div><div class="t">AI 拍照识别 · 真实批改</div><div class="d">上传作业照片，DeepSeek 视觉模型逐题识别手写作答、判断对错并给出解析，实时汇总班级错误率。</div></div>
     <div class="fcard reveal tilt"><span class="num-badge">02</span><div class="ico"><i class="fas fa-chart-pie"></i></div><div class="t">班级学情分析</div><div class="d">每题错误率、需讲解题目汇总、班级整体做题情况，多维度学情报告让讲评更有针对性。</div></div>
-    <div class="fcard reveal tilt"><span class="num-badge">03</span><div class="ico"><i class="fas fa-file-lines"></i></div><div class="t">逐题详解报告</div><div class="d">原卷图片 + 每题详细解题步骤 + 答题情况，学生端只看对错与步骤，教师家长可见答案。</div></div>
+    <div class="fcard reveal tilt"><span class="num-badge">03</span><div class="ico"><i class="fas fa-file-lines"></i></div><div class="t">逐题详解报告</div><div class="d">原卷图片 + 每题详细解题步骤 + 答题情况，家长与教师可见完整答案与 AI 解析。</div></div>
     <div class="fcard reveal tilt"><span class="num-badge">04</span><div class="ico"><i class="fas fa-pen-nib"></i></div><div class="t">作文智批</div><div class="d">AI 作文评分与个性化评语生成，帮助老师减轻作文批改负担。</div></div>
     <div class="fcard reveal tilt"><span class="num-badge">05</span><div class="ico"><i class="fas fa-book-open"></i></div><div class="t">错题本</div><div class="d">自动收集错题，支持随机练习与分类管理，查漏补缺、因材施教。</div></div>
     <div class="fcard reveal tilt"><span class="num-badge">06</span><div class="ico"><i class="fas fa-shield-heart"></i></div><div class="t">数据安全 · 家校互通</div><div class="d">全链路加密、数据自主可控；成绩实时推送、原卷查看、学习报告共享，家校沟通更顺畅。</div></div>
@@ -205,11 +205,10 @@ footer { padding:44px 24px; text-align:center; color:var(--sub); font-size:0.85r
 
 <section class="section" id="roles">
   <h2 class="reveal">选择身份进入</h2>
-  <p class="desc reveal">教师、学生、家长、学校管理员，各有专属工作台</p>
+  <p class="desc reveal">教师、家长、学校管理员，各有专属工作台</p>
   <div class="roles reveal">
     <a class="role" href="/login"><div class="ico"><i class="fas fa-chalkboard-teacher"></i></div><div class="name">教师端</div><div class="d">布置作业 · AI 批改 · 学情分析</div><span class="enter">进入 <i class="fas fa-arrow-right"></i></span></a>
-    <a class="role" href="/student/login"><div class="ico"><i class="fas fa-user-graduate"></i></div><div class="name">学生端</div><div class="d">作业提交 · 错题本 · 学习报告</div><span class="enter">进入 <i class="fas fa-arrow-right"></i></span></a>
-    <a class="role" href="/parent/index"><div class="ico"><i class="fas fa-users"></i></div><div class="name">家长端</div><div class="d">绑定子女 · 查看成绩 · 家校互通</div><span class="enter">进入 <i class="fas fa-arrow-right"></i></span></a>
+    <a class="role" href="/parent/index"><div class="ico"><i class="fas fa-users"></i></div><div class="name">家长端</div><div class="d">绑定子女 · 查看成绩 · 错题本 · 学习报告</div><span class="enter">进入 <i class="fas fa-arrow-right"></i></span></a>
     <a class="role" href="/login"><div class="ico"><i class="fas fa-school"></i></div><div class="name">学校管理员</div><div class="d">学校管理 · 师生管理 · 数据看板</div><span class="enter">进入 <i class="fas fa-arrow-right"></i></span></a>
   </div>
 </section>

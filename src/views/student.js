@@ -5,6 +5,19 @@ const { escapeHtml, fmtDate, avg, todayStr } = require('../util');
 
 const esc = escapeHtml;
 
+// ---------- 家长端复用：以「家长查看孩子」身份渲染这些学习视图 ----------
+let PT_CTX = null;
+function setParentContext(ctx) { PT_CTX = ctx; }
+function clearParentContext() { PT_CTX = null; }
+const PT_ACTIVE = { dashboard: 'home' };
+function shell(user, opts) {
+  if (PT_CTX) {
+    // 家长端：侧栏/顶栏都用家长账号，内容仍用孩子的数据
+    return pageShell({ ...opts, user: PT_CTX.parent, role: 'parent', active: PT_ACTIVE[opts.active] || opts.active });
+  }
+  return pageShell({ ...opts, user, role: 'student' });
+}
+
 // ---------- 小工具 ----------
 function parseOptions(raw) {
   if (!raw) return [];
@@ -168,7 +181,7 @@ function studentDashboard(user) {
     </div>
   </div>`;
 
-  return pageShell({ user, role: 'student', title: '学习仪表盘', active: 'dashboard', body });
+  return shell(user, { title: '学习仪表盘', active: 'dashboard', body });
 }
 
 // ---------- 2. 我的作业 ----------
@@ -344,7 +357,7 @@ function studentHomework(user) {
   })();
   </script>`;
 
-  return pageShell({ user, role: 'student', title: '我的作业', active: 'homework', body, extraJs });
+  return shell(user, { title: '我的作业', active: 'homework', body, extraJs });
 }
 
 // ---------- 我的作业详情（查看已批改结果） ----------
@@ -417,7 +430,7 @@ function studentHomeworkDetail(user, id) {
     ${qItems}
   </div>`;
 
-  return pageShell({ user, role: 'student', title: hw.title, active: 'homework', body });
+  return shell(user, { title: hw.title, active: 'homework', body });
 }
 
 // ---------- 3. 成绩查询 ----------
@@ -497,7 +510,7 @@ function studentGrades(user) {
     </table></div>
   </div>`;
 
-  return pageShell({ user, role: 'student', title: '成绩查询', active: 'grades', body });
+  return shell(user, { title: '成绩查询', active: 'grades', body });
 }
 
 // ---------- 4. 错题本 ----------
@@ -616,7 +629,7 @@ function studentWrong(user) {
   })();
   </script>`;
 
-  return pageShell({ user, role: 'student', title: '错题本', active: 'wrong', body, extraJs });
+  return shell(user, { title: '错题本', active: 'wrong', body, extraJs });
 }
 
 // ---------- 5. 学习报告 ----------
@@ -707,7 +720,7 @@ function studentReport(user) {
   document.getElementById('genReportBtn').addEventListener('click', function () { toast('学习报告已生成，可点击浏览器「打印」导出 PDF'); window.print(); });
   </script>`;
 
-  return pageShell({ user, role: 'student', title: '学习报告', active: 'report', body, extraJs });
+  return shell(user, { title: '学习报告', active: 'report', body, extraJs });
 }
 
 // ---------- 6. 视频课程 ----------
@@ -799,7 +812,7 @@ function studentVideo(user) {
   })();
   </script>`;
 
-  return pageShell({ user, role: 'student', title: '视频课程', active: 'video', body, extraJs });
+  return shell(user, { title: '视频课程', active: 'video', body, extraJs });
 }
 
 // ---------- 分发器 ----------
@@ -818,4 +831,5 @@ function renderPage(user, pathname) {
 module.exports = {
   studentDashboard, studentHomework, studentGrades,
   studentWrong, studentReport, studentVideo, studentHomeworkDetail, renderPage,
+  setParentContext, clearParentContext,
 };

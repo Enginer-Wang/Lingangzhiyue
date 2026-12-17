@@ -43,7 +43,7 @@ const TEACHER_NAV = [
     { href: '/teacher/workbench', label: '应用中心', icon: 'workbench', active: 'workbench' },
     { href: '/teacher/tasks', label: '任务中心', icon: 'tasks', active: 'tasks' },
     { href: '/teacher/homework', label: '布置作业', icon: 'homework', active: 'homework' },
-    { href: '/teacher/scan', label: '扫描上传', icon: 'scan', active: 'scan' },
+    { href: '/teacher/ai-check', label: 'AI 作业分析', icon: 'scan', active: 'ai_check' },
     { href: '/teacher/classes', label: '班级管理', icon: 'classes', active: 'classes' },
   ]},
   { section: '学情分析', items: [
@@ -89,22 +89,18 @@ const ADMIN_NAV = [
   ]},
 ];
 
-const STUDENT_NAV = [
-  { section: '学习', items: [
-    { href: '/student/dashboard', label: '学习仪表盘', icon: 'dashboard', active: 'dashboard' },
-    { href: '/student/homework', label: '我的作业', icon: 'homework', active: 'homework' },
-    { href: '/student/grades', label: '成绩查询', icon: 'analytics', active: 'grades' },
-    { href: '/student/wrong', label: '错题本', icon: 'risk', active: 'wrong' },
-    { href: '/student/report', label: '学习报告', icon: 'grading', active: 'report' },
-    { href: '/student/video', label: '视频课程', icon: 'video', active: 'video' },
-  ]},
-];
-
+// 学生端已并入家长端：家长可用孩子的学习功能（作业/成绩/错题本/报告/视频）
 const PARENT_NAV = [
-  { section: '家庭', items: [
+  { section: '孩子学习', items: [
     { href: '/parent/home', label: '孩子学习情况', icon: 'dashboard', active: 'home' },
-    { href: '/parent/report', label: '学情报告', icon: 'grading', active: 'report' },
+    { href: '/parent/homework', label: '我的作业', icon: 'homework', active: 'homework' },
+    { href: '/parent/grades', label: '成绩查询', icon: 'analytics', active: 'grades' },
+    { href: '/parent/wrong', label: '错题本', icon: 'risk', active: 'wrong' },
+    { href: '/parent/report', label: '学习报告', icon: 'grading', active: 'report' },
     { href: '/parent/paper', label: '查看原卷', icon: 'essay', active: 'paper' },
+    { href: '/parent/video', label: '视频课程', icon: 'video', active: 'video' },
+  ]},
+  { section: '账户', items: [
     { href: '/parent/profile', label: '个人中心', icon: 'settings', active: 'profile' },
   ]},
 ];
@@ -128,10 +124,9 @@ function navHtml(nav, active) {
 function sidebarHtml(role, active, user) {
   let nav = TEACHER_NAV;
   if (role === 'admin') nav = ADMIN_NAV;
-  else if (role === 'student') nav = STUDENT_NAV;
   else if (role === 'parent') nav = PARENT_NAV;
   const isAdmin = role === 'admin';
-  const subtitle = isAdmin ? '学校管理' : (role === 'student' ? '学生工作台' : role === 'parent' ? '家长工作台' : '教师工作台');
+  const subtitle = isAdmin ? '学校管理' : (role === 'parent' ? '家长工作台' : '教师工作台');
   const roleName = ROLE_NAMES[role] || '';
   const initial = escapeHtml((user && user.name ? user.name : '?').slice(-1));
 

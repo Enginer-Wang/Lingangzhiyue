@@ -1,0 +1,306 @@
+'use strict';
+// ---------- AI 作业分析（真实上传 + DeepSeek 视觉批改）视图 ----------
+const { getDB } = require('../db');
+const { pageShell, kpiCard, badge, pbar, emptyState, avatar } = require('../render');
+const { escapeHtml, fmtDate } = require('../util');
+const ds = require('../deepseek');
+const { analyzeScan } = require('../ai_scan');
+
+const esc = escapeHtml;
+
+// ---------- 上传页 ----------
+function teacherAiCheck(user) {
+  const db = getDB();
+  const classes = db.prepare('SELECT * FROM classes ORDER BY id').all();
+  const subjects = db.prepare('SELECT * FROM subjects ORDER BY id').all();
+  const scans = db.prepare('SELECT * FROM ai_scans WHERE teacher_id = ? ORDER BY id DESC LIMIT 20').all(user.id);
+  const cfg = ds.getConfig();
+
+  const classOpts = classes.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  const subjOpts = subjects.map((s) => `<option value="${s.id}" ${s.id === (user.subject_id || 2) ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+
+  const rows = scans.length ? scans.map((s) => {
+    const it = db.prepare('SELECT COUNT(*) c, ROUND(AVG(score)) a FROM ai_scan_items WHERE scan_id = ?').get(s.id);
+    return `<tr>
+      <td><a href="/teacher/ai-check/report?id=${s.id}" style="font-weight:600;color:var(--primary);">${esc(s.title)}</a></td>
+      <td>${it.c} 份</td>
+      <td>${it.a == null ? '—' : Math.round(it.a)} 分</td>
+      <td>${badge(s.status === 'done' ? '已完成' : '进行中', s.status === 'done' ? 'green' : 'amber')}</td>
+      <td style="color:var(--text-mute);font-size:0.82rem;">${esc(String(s.model || 'deepseek-flash'))}</td>
+      <td style="color:var(--text-mute);font-size:0.82rem;">${esc(fmtDate(s.created_at || '').slice(5))}</td>
+      <td><a class="btn btn-ghost btn-sm" href="/teacher/ai-check/report?id=${s.id}"><i class="fas fa-chart-bar"></i>分析报告</a></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="7">${emptyState('还没有 AI 作业分析记录，上传一份作业照片试试吧')}</td></tr>`;
+
+  const legacyScans = db.prepare('SELECT * FROM scan_tasks WHERE teacher_id = ? ORDER BY id DESC LIMIT 10').all(user.id);
+  const legacyRows = legacyScans.length ? legacyScans.map((t) => `<tr>
+      <td><a href="/teacher/scan/class?id=${t.id}" style="font-weight:600;color:var(--primary);">${esc(t.title)}</a></td>
+      <td>${t.image_count} 份</td>
+      <td>${esc(String(t.created_at || '').slice(0, 10))}</td>
+      <td><a class="btn btn-ghost btn-sm" href="/teacher/scan/class?id=${t.id}"><i class="fas fa-chart-bar"></i>班级分析</a></td>
+    </tr>`).join('') : '';
+
+  const body = `
+  <div class="page-head">
+    <div>
+      <div class="ph-title">AI 作业分析</div>
+      <div class="ph-desc">上传学生的手写作业照片，DeepSeek 视觉模型自动识别、逐题批改并生成学情分析。</div>
+    </div>
+  </div>
+
+  ${cfg.configured ? '' : `<div class="card" style="border-left:4px solid #ef4444;margin-bottom:16px;"><div style="color:#b91c1c;font-weight:600;"><i class="fas fa-triangle-exclamation"></i> 未配置 DeepSeek API Key：请在 data/ai-config.json 写入 api_key，或设置环境变量 DEEPSEEK_API_KEY。</div></div>`}
+
+  <div class="card">
+    <div class="card-title"><i class="fas fa-cloud-arrow-up"></i>上传作业照片 · 真实 AI 分析</div>
+    <div class="grid-2">
+      <div class="field"><label>分析任务名称</label><input type="text" id="aiTitle" placeholder="如：二年级口算小测" value="二年级口算小测"></div>
+      <div class="field"><label>班级</label><select id="aiClass">${classOpts}</select></div>
+      <div class="field"><label>学科</label><select id="aiSubject">${subjOpts}</select></div>
+      <div class="field"><label>当前模型</label><input type="text" value="${esc(cfg.model)}" readonly style="background:#f8fafc;"></div>
+    </div>
+
+    <div id="aiDrop" style="border:2px dashed #93c5fd;border-radius:16px;padding:26px;text-align:center;background:#f8fbff;cursor:pointer;transition:all .2s;">
+      <i class="fas fa-images" style="font-size:2rem;color:#2563eb;"></i>
+      <div style="font-weight:600;margin-top:8px;">点击选择，或把作业照片拖到这里</div>
+      <div style="font-size:0.8rem;color:#94a3b8;margin-top:6px;">支持 jpg / png，可一次选择多张；系统会逐张调用 AI 识别并批改</div>
+      <input type="file" id="aiFiles" accept="image/*" multiple style="display:none;">
+    </div>
+
+    <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap;">
+      <button class="btn btn-primary" id="aiStartBtn"><i class="fas fa-wand-magic-sparkles"></i>开始 AI 分析</button>
+      <span id="aiStatus" style="color:var(--text-sub);font-size:0.86rem;"></span>
+    </div>
+
+    <div id="aiProgress" style="margin-top:12px;display:none;">
+      <div class="pbar"><div class="pbar-fill" id="aiBar" style="width:0%"></div></div>
+    </div>
+    <div id="aiResults" style="margin-top:14px;"></div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <div class="card-title"><i class="fas fa-clock-rotate-left"></i>AI 分析记录</div>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>任务</th><th>份数</th><th>平均分</th><th>状态</th><th>模型</th><th>日期</th><th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+  </div>
+
+  ${legacyRows ? `<div class="card" style="margin-top:16px;">
+    <div class="card-title"><i class="fas fa-file-waveform"></i>历史扫描批改（演示）</div>
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>任务</th><th>份数</th><th>日期</th><th></th></tr></thead><tbody>${legacyRows}</tbody></table></div>
+  </div>` : ''}`;
+
+  const extraJs = `<script>
+  (function(){
+    var files = [];
+    var input = document.getElementById('aiFiles');
+    var drop = document.getElementById('aiDrop');
+    var list = document.getElementById('aiResults');
+
+    function fmtSize(n){ return n > 1048576 ? (n/1048576).toFixed(1)+'MB' : Math.round(n/1024)+'KB'; }
+
+    function renderList(){
+      if (!files.length){ list.innerHTML=''; return; }
+      list.innerHTML = files.map(function(f,i){
+        return '<div class="ai-row" data-i="'+i+'" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eef2f7;">'
+          + '<i class="fas fa-image" style="color:#94a3b8;"></i>'
+          + '<span style="flex:1;font-size:0.86rem;">'+f.name+'</span>'
+          + '<span style="font-size:0.76rem;color:#94a3b8;">'+fmtSize(f.size)+'</span>'
+          + '<span class="ai-st" style="font-size:0.82rem;color:#64748b;">待分析</span></div>';
+      }).join('');
+    }
+
+    drop.addEventListener('click', function(){ input.click(); });
+    input.addEventListener('change', function(){ files = Array.from(input.files); renderList(); });
+    drop.addEventListener('dragover', function(e){ e.preventDefault(); drop.style.borderColor='#2563eb'; drop.style.background='#eef4ff'; });
+    drop.addEventListener('dragleave', function(){ drop.style.borderColor='#93c5fd'; drop.style.background='#f8fbff'; });
+    drop.addEventListener('drop', function(e){ e.preventDefault(); drop.style.borderColor='#93c5fd'; drop.style.background='#f8fbff'; files = Array.from(e.dataTransfer.files).filter(function(f){return f.type.indexOf('image/')===0;}); renderList(); });
+
+    function readAsDataUrl(file){ return new Promise(function(res, rej){ var fr = new FileReader(); fr.onload = function(){ res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(file); }); }
+
+    document.getElementById('aiStartBtn').addEventListener('click', async function(){
+      if (!files.length){ alert('请先选择作业照片'); return; }
+      var btn = this; btn.disabled = true;
+      var status = document.getElementById('aiStatus');
+      var prog = document.getElementById('aiProgress'); prog.style.display = 'block';
+      var bar = document.getElementById('aiBar');
+
+      var title = document.getElementById('aiTitle').value.trim() || 'AI 作业分析';
+      var classId = parseInt(document.getElementById('aiClass').value, 10) || 0;
+      var subjectId = parseInt(document.getElementById('aiSubject').value, 10) || 2;
+
+      var scanId = 0;
+      try {
+        var cr = await fetch('/api/ai/scan/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ title: title, class_id: classId, subject_id: subjectId }) });
+        var cd = await cr.json();
+        if (!cd.success){ throw new Error(cd.error || '创建任务失败'); }
+        scanId = cd.scan_id;
+      } catch(e){ alert('创建任务失败：' + e.message); btn.disabled = false; return; }
+
+      var okCount = 0, failCount = 0, totalScore = 0;
+      for (var i = 0; i < files.length; i++){
+        var row = list.querySelector('.ai-row[data-i="'+i+'"] .ai-st');
+        if (row){ row.textContent = 'AI 识别中…'; row.style.color = '#2563eb'; }
+        status.textContent = '正在分析第 ' + (i+1) + ' / ' + files.length + ' 张…';
+        try {
+          var dataUrl = await readAsDataUrl(files[i]);
+          var r = await fetch('/api/ai/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId, dataUrl: dataUrl, filename: files[i].name }) });
+          var d = await r.json();
+          if (!d.success) throw new Error(d.error || '识别失败');
+          okCount++; totalScore += d.score;
+          if (row) { row.textContent = (d.student_name || '未识别') + ' · ' + d.score + ' 分 · 对' + d.correct_count + '错' + d.wrong_count; row.style.color = '#059669'; }
+        } catch(e){
+          failCount++;
+          if (row){ row.textContent = '失败：' + e.message; row.style.color = '#dc2626'; }
+        }
+        bar.style.width = Math.round(((i+1)/files.length)*100) + '%';
+      }
+
+      status.textContent = '完成：成功 ' + okCount + ' 张' + (failCount ? '，失败 ' + failCount + ' 张' : '') + (okCount ? '，平均 ' + Math.round(totalScore/okCount) + ' 分' : '');
+      var link = document.createElement('div');
+      link.style.marginTop = '14px';
+      link.innerHTML = '<a class="btn btn-primary" href="/teacher/ai-check/report?id=' + scanId + '"><i class="fas fa-chart-bar"></i>查看分析报告</a>';
+      list.appendChild(link);
+      btn.disabled = false;
+    });
+  })();
+  </script>`;
+
+  return pageShell({ user, role: 'teacher', title: 'AI 作业分析', active: 'ai_check', body, extraJs });
+}
+
+// ---------- 分析报告 ----------
+function teacherAiReport(user, id) {
+  const db = getDB();
+  const scan = db.prepare('SELECT * FROM ai_scans WHERE id = ? AND teacher_id = ?').get(id, user.id);
+  if (!scan) return null;
+  const a = analyzeScan(scan.id);
+  const items = a.items, questions = a.questions, s = a.summary;
+  const subj = db.prepare('SELECT name FROM subjects WHERE id = ?').get(scan.subject_id || 0);
+  const cls = db.prepare('SELECT name FROM classes WHERE id = ?').get(scan.class_id || 0);
+
+  const qRows = questions.map((q) => `<tr>
+    <td style="font-weight:600;">${esc(q.label || q.expression)}</td>
+    <td>${q.wrong} / ${q.total}</td>
+    <td style="min-width:140px;">${pbar(q.rate, q.rate >= 50 ? 'warn' : (q.rate >= 30 ? '' : 'green'))}</td>
+    <td style="font-weight:700;color:${q.rate >= 50 ? '#dc2626' : '#2563eb'};">${q.rate}%</td>
+    <td>${q.need_explain ? badge('需讲解', 'red') : badge('已掌握', 'green')}</td>
+  </tr>`).join('') || `<tr><td colspan="5">${emptyState('暂无题目数据')}</td></tr>`;
+
+  const itemRows = items.map((it) => `<tr>
+    <td>${avatar({ name: it.student_name, avatar_hue: (it.id * 47) % 360 }, 'sm')}</td>
+    <td style="font-weight:600;">${esc(it.student_name)}</td>
+    <td><span style="font-weight:700;font-size:1.05rem;">${Math.round(it.score)}</span><span style="color:var(--text-mute);"> / ${it.total}</span></td>
+    <td><span style="color:#059669;">✓ ${it.correct_count}</span> · <span style="color:#dc2626;">✗ ${it.wrong_count}</span></td>
+    <td style="max-width:340px;color:var(--text-sub);font-size:0.82rem;">${esc(it.summary || '')}</td>
+    <td><a class="btn btn-ghost btn-sm" href="/teacher/ai-check/item?id=${it.id}"><i class="fas fa-file-lines"></i>查看原卷</a></td>
+  </tr>`).join('') || `<tr><td colspan="6">${emptyState('暂无学生数据')}</td></tr>`;
+
+  const explain = s.need_explain.length ? s.need_explain.map((q) => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f1f5f9;">
+      <span class="badge badge-red">${esc(q.label || q.expression)}</span>
+      <span style="flex:1;color:var(--text-sub);font-size:0.86rem;">错误率 ${q.rate}% （${q.wrong}/${q.total}）</span>
+      <span style="font-size:0.8rem;color:var(--text-mute);">建议课堂集中讲解</span>
+    </div>`).join('') : `<div style="color:var(--text-sub);font-size:0.88rem;"><i class="fas fa-circle-check" style="color:#10b981;"></i> 暂无错误率≥50% 的题目，本套作业掌握情况良好。</div>`;
+
+  const body = `
+  <div class="page-head">
+    <div>
+      <div class="ph-title">${esc(scan.title)} · AI 分析报告</div>
+      <div class="ph-desc">${esc(cls ? cls.name : '')} · ${esc(subj ? subj.name : '')} · ${esc(String(scan.created_at || '').slice(0, 16))} · 模型 ${esc(scan.model || 'deepseek-flash')}</div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a class="btn btn-outline" href="/teacher/ai-check"><i class="fas fa-arrow-left"></i>返回 AI 作业分析</a>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    ${kpiCard({ label: '分析份数', value: s.students, unit: '份', icon: 'fa-users', bg: '#2563eb' })}
+    ${kpiCard({ label: '平均得分', value: s.avg_score, unit: '分', icon: 'fa-chart-line', bg: '#10b981' })}
+    ${kpiCard({ label: '整体正确率', value: s.correct_rate, unit: '%', icon: 'fa-bullseye', bg: '#f59e0b' })}
+    ${kpiCard({ label: '需讲解题目', value: s.need_explain.length, unit: '道', icon: 'fa-triangle-exclamation', bg: '#ef4444' })}
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><i class="fas fa-list-ol"></i>每题错误率</div>
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th>题目</th><th>错题数</th><th>错误率</th><th>比例</th><th>状态</th></tr></thead>
+        <tbody>${qRows}</tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><i class="fas fa-lightbulb"></i>需讲解题目汇总</div>
+      ${explain}
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <div class="card-title"><i class="fas fa-user-graduate"></i>学生批改结果</div>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th></th><th>学生</th><th>得分</th><th>对/错</th><th>AI 评语</th><th></th></tr></thead>
+      <tbody>${itemRows}</tbody>
+    </table></div>
+  </div>`;
+
+  return pageShell({ user, role: 'teacher', title: 'AI 分析报告', active: 'ai_check', body });
+}
+
+// ---------- 单个学生原卷 ----------
+function teacherAiItem(user, id) {
+  const db = getDB();
+  const it = db.prepare('SELECT * FROM ai_scan_items WHERE id = ? AND teacher_id = ?').get(id, user.id);
+  if (!it) return null;
+  const scan = db.prepare('SELECT * FROM ai_scans WHERE id = ?').get(it.scan_id) || {};
+  const qs = db.prepare('SELECT * FROM ai_scan_questions WHERE item_id = ? ORDER BY no, id').all(it.id);
+
+  const qHtml = qs.map((q, i) => `
+    <div style="padding:14px 0;border-bottom:1px solid var(--border-subtle);">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="font-weight:600;font-size:1rem;">${i + 1}. ${esc(q.expression)} = ?</div>
+        <div>${q.is_correct ? badge('正确', 'green') : badge('错误', 'red')}</div>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:10px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:150px;background:${q.is_correct ? '#d1fae5' : '#fef2f2'};border-radius:10px;padding:9px 12px;">
+          <div style="font-size:0.72rem;color:${q.is_correct ? '#065f46' : '#b91c1c'};">学生作答</div>
+          <div style="font-weight:700;color:${q.is_correct ? '#065f46' : '#b91c1c'};">${esc(q.student_answer || '—')}</div>
+        </div>
+        <div style="flex:1;min-width:150px;background:#f1f5f9;border-radius:10px;padding:9px 12px;">
+          <div style="font-size:0.72rem;color:#475569;">正确答案</div>
+          <div style="font-weight:700;">${esc(q.correct_answer || '—')}</div>
+        </div>
+      </div>
+      ${q.analysis ? `<div style="margin-top:8px;background:#f8faff;border-left:3px solid var(--primary);border-radius:8px;padding:10px 14px;font-size:0.84rem;color:#374151;line-height:1.7;"><b style="color:var(--primary);">AI 解析</b>　${esc(q.analysis)}</div>` : ''}
+    </div>`).join('') || emptyState('暂无题目');
+
+  const body = `
+  <div class="page-head">
+    <div>
+      <div class="ph-title">${esc(it.student_name)} · 原卷详情</div>
+      <div class="ph-desc">${esc(scan.title || '')} · ${esc(String(it.created_at || '').slice(0, 16))} · 模型 ${esc(it.model || 'deepseek-flash')}</div>
+    </div>
+    <a class="btn btn-outline" href="/teacher/ai-check/report?id=${it.scan_id}"><i class="fas fa-arrow-left"></i>返回分析报告</a>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><i class="fas fa-camera"></i>原始作业照片</div>
+      ${it.image_path ? `<img src="${esc(it.image_path)}" alt="原始作业照片" style="width:100%;border-radius:12px;border:1px solid var(--border-subtle);">` : emptyState('暂无图片')}
+    </div>
+    <div class="card">
+      <div class="card-title"><i class="fas fa-circle-check"></i>逐题 AI 批改</div>
+      <div style="display:flex;align-items:center;gap:16px;margin-bottom:14px;flex-wrap:wrap;">
+        <div style="font-size:1.6rem;font-weight:800;">${Math.round(it.score)}<small style="font-size:0.95rem;color:#98a2b6;"> / ${it.total}</small></div>
+        <div style="color:#6b7280;font-size:0.86rem;">对 ${it.correct_count} · 错 ${it.wrong_count}</div>
+        ${badge('AI 批改', 'indigo')}
+      </div>
+      <div style="background:#f8faff;border-radius:12px;padding:12px 14px;font-size:0.86rem;color:#475569;margin-bottom:12px;">
+        <i class="fas fa-quote-left" style="color:var(--primary);"></i> ${esc(it.summary || '—')}
+      </div>
+      ${qHtml}
+    </div>
+  </div>`;
+
+  return pageShell({ user, role: 'teacher', title: '原卷详情', active: 'ai_check', body });
+}
+
+module.exports = { teacherAiCheck, teacherAiReport, teacherAiItem };

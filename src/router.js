@@ -6,6 +6,8 @@ const { parseFormBody, parseJsonBody, json, redirect, html } = require('./util')
 const { getUser, destroySession } = require('./session');
 const api = require('./api');
 const scan = require('./scan');
+const aiScan = require('./ai_scan');
+const aiViews = require('./views/ai_views');
 const scanViews = require('./views/scan_views');
 const crud = require('./crud');
 const profileView = require('./views/profile');
@@ -54,8 +56,9 @@ async function handle(req, res, pathname, url) {
   const user = getUser(req);
 
   // 公开页面
-  if (pathname === '/login' || pathname === '/student/login' || pathname === '/parent/index') {
-    const roleHint = pathname === '/student/login' ? '学生' : pathname === '/parent/index' ? '家长' : '教师 / 管理员';
+  if (pathname === '/student/login') { redirect(res, '/parent/index'); return; }
+  if (pathname === '/login' || pathname === '/parent/index') {
+    const roleHint = pathname === '/parent/index' ? '家长' : '教师 / 管理员';
     const err = url.searchParams.get('err') || '';
     html(res, loginPage({ error: err, roleHint }));
     return;
@@ -89,8 +92,17 @@ async function handle(req, res, pathname, url) {
     return;
   }
   if (pathname.startsWith('/student')) {
-    if (!requireRole(res, user, 'student')) return;
-    await handleStudent(req, res, pathname, url, user);
+    // 学生端已并入家长端：旧的学生端链接统一跳转到家长端对应页面
+    const stuMap = {
+      '/student/login': '/parent/index',
+      '/student/dashboard': '/parent/home',
+      '/student/homework': '/parent/homework',
+      '/student/grades': '/parent/grades',
+      '/student/wrong': '/parent/wrong',
+      '/student/report': '/parent/report',
+      '/student/video': '/parent/video',
+    };
+    redirect(res, stuMap[pathname] || '/parent/home');
     return;
   }
   if (pathname.startsWith('/parent')) {
@@ -136,7 +148,20 @@ async function handleTeacher(req, res, pathname, url, user) {
     const extra = loadView('teacher_extra');
     if (extra && extra.teacherPicker) { html(res, extra.teacherPicker(user)); return; }
   }
-  if (pathname === '/teacher/scan') { html(res, scanViews.teacherScan(user)); return; }
+  if (pathname === '/teacher/ai-check') { html(res, aiViews.teacherAiCheck(user)); return; }
+  if (pathname === '/teacher/ai-check/report') {
+    const id = Number(url.searchParams.get('id')) || 0;
+    const out = aiViews.teacherAiReport(user, id);
+    if (out) { html(res, out); return; }
+    html(res, notFound('AI 分析报告不存在'), 404); return;
+  }
+  if (pathname === '/teacher/ai-check/item') {
+    const id = Number(url.searchParams.get('id')) || 0;
+    const out = aiViews.teacherAiItem(user, id);
+    if (out) { html(res, out); return; }
+    html(res, notFound('原卷不存在'), 404); return;
+  }
+  if (pathname === '/teacher/scan') { redirect(res, '/teacher/ai-check'); return; }
   if (pathname === '/teacher/scan/class') {
     const id = url.searchParams.get('id') || null;
     const out = scanViews.teacherScanClass(user, id);
@@ -169,31 +194,15 @@ async function handleTeacher(req, res, pathname, url, user) {
   html(res, notFound(), 404);
 }
 
-async function handleStudent(req, res, pathname, url, user) {
-  const v = loadView('student');
-  if (pathname === '/student/scan/detail') {
+async function handleParent(req, res, pathname, url, user) {
+  const v = loadView('parent');
+  if (pathname === '/parent/homework/detail' && v && typeof v.parentHomeworkDetail === 'function') {
     const id = url.searchParams.get('id');
-    const out = scanViews.studentScanDetail(user, id);
-    if (out) { html(res, out); return; }
-    html(res, notFound('作答不存在'), 404);
-    return;
-  }
-  if (pathname === '/student/homework/detail' && v && typeof v.studentHomeworkDetail === 'function') {
-    const id = url.searchParams.get('id');
-    const out = v.studentHomeworkDetail(user, id);
+    const out = v.parentHomeworkDetail(user, id);
     if (out) { html(res, out); return; }
     html(res, notFound('作业不存在'), 404);
     return;
   }
-  if (v && typeof v.renderPage === 'function') {
-    const out = v.renderPage(user, pathname);
-    if (out) { html(res, out); return; }
-  }
-  html(res, notFound('学生端建设中…'), 200);
-}
-
-async function handleParent(req, res, pathname, url, user) {
-  const v = loadView('parent');
   if (pathname === '/parent/scan/detail') {
     const id = url.searchParams.get('id');
     const out = scanViews.parentScanDetail(user, id);
@@ -238,7 +247,7 @@ async function handleApi(req, res, pathname, url) {
     }
     case '/api/homework/submit': {
       const user = getUser(req);
-      if (!user || user.role !== 'student') { json(res, 401, { success: false, error: '请先登录学生账号' }); return; }
+      if (!user || (user.role !== 'student' && user.role !== 'parent')) { json(res, 401, { success: false, error: '请先登录家长账号' }); return; }
       const jb = await parseJsonBody(req);
       api.handleHomeworkSubmit(req, res, jb, user);
       return;
@@ -290,6 +299,31 @@ async function handleApi(req, res, pathname, url) {
       if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
       const jb = await parseJsonBody(req);
       scan.classAnalysis(req, res, jb, user);
+      return;
+    }
+    case '/api/ai/scan/create': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      aiScan.handleScanCreate(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/ai/analyze': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      const jb = await parseJsonBody(req);
+      await aiScan.handleAnalyzeImage(req, res, jb, user);
+      return;
+    }
+    case '/api/ai/scan/summary': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      aiScan.handleScanSummary(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/ai/scan/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      aiScan.handleScanDelete(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/task/complete': {

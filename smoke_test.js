@@ -21,10 +21,10 @@ async function get(path, cookie) {
 }
 
 const ROLES = [
-  { name: 'teacher', user: 'teacher', pages: ['/teacher/dashboard','/teacher/workbench','/teacher/learning_analytics','/teacher/risk_students','/teacher/grading_records','/teacher/tasks','/teacher/homework','/teacher/scan','/teacher/essay','/teacher/reading','/teacher/classes','/teacher/question_bank','/teacher/question_bank/paper_center','/teacher/groups','/teacher/combo_list','/teacher/video_courses','/game/random_picker','/teacher/dashboard?page=game','/teacher/dashboard?page=shixiaozhi'] },
-  { name: 'student', user: 'student', pages: ['/student/dashboard','/student/homework','/student/grades','/student/wrong','/student/report','/student/video'] },
-  { name: 'parent', user: 'parent', pages: ['/parent/home','/parent/report','/parent/paper','/parent/profile'] },
-  { name: 'admin', user: 'admin', pages: ['/school_admin/dashboard','/school_admin/students','/school_admin/classes','/school_admin/teachers','/school_admin/import','/school_admin/workbench_banners','/school_admin/finance','/school_admin/notifications','/school_admin/profile'] },
+  { name: 'teacher', user: 'teacher', pages: ['/teacher/dashboard','/teacher/workbench','/teacher/learning_analytics','/teacher/risk_students','/teacher/grading_records','/teacher/tasks','/teacher/homework','/teacher/ai-check','/teacher/ai-check/report?id=1','/teacher/ai-check/item?id=1','/teacher/essay','/teacher/reading','/teacher/classes','/teacher/question_bank','/teacher/question_bank/paper_center','/teacher/groups','/teacher/combo_list','/teacher/video_courses','/game/random_picker','/teacher/dashboard?page=game','/teacher/dashboard?page=shixiaozhi'] },
+  // 学生端已合并至家长端：家长可用孩子的学习功能
+  { name: 'parent', user: 'parent', pages: ['/parent/home','/parent/homework','/parent/homework/detail?id=1','/parent/grades','/parent/wrong','/parent/report','/parent/paper','/parent/video','/parent/profile'] },
+  { name: 'admin', user: 'admin', pages: ['/school_admin/dashboard','/school_admin/students','/school_admin/classes','/school_admin/teachers','/school_admin/subjects','/school_admin/school','/school_admin/settings','/school_admin/import','/school_admin/workbench_banners','/school_admin/finance','/school_admin/notifications','/school_admin/profile'] },
 ];
 
 (async () => {
@@ -42,6 +42,18 @@ const ROLES = [
   // 未登录应跳转登录
   const anon = await fetch(BASE + '/teacher/dashboard', { redirect: 'manual' });
   console.log(`${anon.status === 302 ? '  ok ' : ' FAIL'} 未登录 /teacher/dashboard -> ${anon.status} (应 302)`);
+  if (anon.status !== 302) fail++;
+  // 学生端已下线：旧链接应 302 到家长端；学生账号登录应被拒绝
+  for (const [from, to] of [['/student/dashboard', '/parent/home'], ['/student/wrong', '/parent/wrong'], ['/student/login', '/parent/index']]) {
+    const rr = await fetch(BASE + from, { redirect: 'manual' });
+    const ok = rr.status === 302 && (rr.headers.get('location') || '') === to;
+    if (!ok) fail++;
+    console.log(`${ok ? '  ok ' : ' FAIL'} ${from} -> ${rr.status} ${rr.headers.get('location') || ''} (应 302 ${to})`);
+  }
+  const sr = await fetch(BASE + '/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'username=student&password=123456', redirect: 'manual' });
+  const sOk = sr.status === 302 && (sr.headers.get('location') || '').startsWith('/login?err=');
+  if (!sOk) fail++;
+  console.log(`${sOk ? '  ok ' : ' FAIL'} 学生账号登录 -> ${sr.status} ${sr.headers.get('location') || ''} (应拒绝并回登录页)`);
   console.log(fail === 0 ? '\n全部通过 ✔' : `\n${fail} 项失败 ✘`);
   process.exit(fail === 0 ? 0 : 1);
 })();

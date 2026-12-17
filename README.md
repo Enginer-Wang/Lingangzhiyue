@@ -29,7 +29,7 @@
 | 模块 | 说明 |
 |---|---|
 | 工作台 | 问候语 + 4 项 KPI + 快捷入口 + 批改进度 / 最近提交 / 学情概览 + 日历 / 今日日程 |
-| 拍照识别批改 | 批量上传答题卡，自动识别学科与作业，逐份批改并生成原卷 |
+| **AI 作业分析** | **上传学生作业照片，真实调用 DeepSeek 视觉模型识别手写作答、逐题批改、生成 AI 解析与班级学情** |
 | 班级学情分析 | 每题错误率、需讲解题目汇总（错误率 ≥ 50% 自动标记）、班级平均分 |
 | 学生批改详情 | 原卷图片 + 每题识别答案 / 正确答案 / 解题步骤 |
 | 布置作业 | 选题、设分值、指定班级与截止时间 |
@@ -40,12 +40,21 @@
 | 答题卡模板 | 模板管理、编辑、下载 |
 | 协作群 / 题目组合 / 抽选器 / 教学乐园 | 教师协作与课堂互动工具 |
 
-### 学生端
-作业作答与提交 · 成绩列表 · 错题本 · 学习报告（可打印）· 视频课程
-> 学生端**只显示对错与解题步骤，不显示正确答案**。
+### 家长端（学生端已合并）
+> 学生端已下线，原学生端功能全部并入家长端，家长以绑定孩子的数据查看与操作。
+| 模块 | 对应路由 |
+|---|---|
+| 孩子学习情况 | `/parent/home` · 孩子学习概览、KPI、成绩列表、各科表现 |
+| 我的作业 | `/parent/homework` · 替孩子在线作答并提交（自动批改） |
+| 成绩查询 | `/parent/grades` · 成绩列表与趋势 |
+| **错题本** | `/parent/wrong` · 按科目筛选、随机练习、显示答案与解析 |
+| 学习报告 | `/parent/report` · 成绩趋势、综合得分、各科表现、学习建议（可打印） |
+| 查看原卷 | `/parent/paper` · 已批改原卷列表 + 逐题详情 |
+| 视频课程 | `/parent/video` · 课程播放 |
+| 批改分析报告 | `/parent/scan/detail?id=` · 原卷图 + 逐题详解 + 正确答案 |
+| 个人中心 | `/parent/profile` · 绑定子女 / 改密 |
 
-### 家长端
-绑定子女 · 孩子学习概览 · 历史成绩 · **批改分析报告（原卷图 + 逐题详解 + 正确答案）** · 学情报告 · 个人中心（绑定/改密）
+旧的学生端链接（`/student/*`）会 302 跳转到家长端对应页面；学生账号登录会被拒绝并提示使用家长账号。
 
 ### 学校管理端
 数据概览 · 学生管理 · 班级管理 · 教师管理 · 学科管理 · 学校管理 · 数据导入 · Banner 图设置 · 费用管理 · 消息通知 · 系统设置 · 个人中心
@@ -96,6 +105,52 @@ rm -rf data/*
 node server.js
 ```
 
+### 配置 DeepSeek（真实 AI 作业分析）
+
+真实上传分析依赖 DeepSeek 视觉模型，API Key 不入库：
+
+```bash
+# 方式一：环境变量
+DEEPSEEK_API_KEY=sk-xxxx DEEPSEEK_MODEL=deepseek-flash node server.js
+
+# 方式二：本地配置（data/ 已 gitignore，不会提交）
+cat > data/ai-config.json <<'EOF'
+{ "api_key": "sk-xxxx", "model": "deepseek-flash", "base_url": "https://api.deepseek.com" }
+EOF
+```
+
+> 模型：`deepseek-flash`（DeepSeek V4.1 Flash 的 API 名称）。
+> 也可用 `DEEPSEEK_BASE_URL` 指向代理或兼容网关。
+> 未配置 Key 时上传页会给出红色提示，其他功能不受影响。
+
+---
+
+## 真实 AI 作业分析
+
+**入口**：教师端侧栏 →「AI 作业分析」（`/teacher/ai-check`）
+
+流程：
+
+```
+选择多张作业照片 → 创建 ai_scan → 逐张 base64 上传
+  → 保存到 public/images/ai-uploads/<日期>/
+  → DeepSeek 视觉模型识别：学生姓名、每题算式、学生作答、正确答案、对错、解析
+  → 入库 ai_scans / ai_scan_items / ai_scan_questions
+  → 班级分析：每题错误率、需讲解题目（错误率 ≥ 50%）
+```
+
+页面：
+
+| 路由 | 说明 |
+|---|---|
+| `/teacher/ai-check` | 上传页（拖拽/多选）+ AI 分析记录列表 |
+| `/teacher/ai-check/report?id=` | 班级分析：平均分/正确率/每题错误率/需讲解题目/学生结果 |
+| `/teacher/ai-check/item?id=` | 单份原卷：原始照片 + 逐题作答 + 正确答案 + AI 解析 |
+
+测试数据：`D:\Code\smart guide\data\二年级口算小测\二年级口算小测`（10 张学生口算作业）。
+已用真实 DeepSeek 分析并固化为种子：`src/ai-seed-data.json` + `public/images/ai-uploads/2nj-kousuan/`。
+首次启动（或 DB 无 ai_scans 时）会自动写入「二年级口算小测（AI 批改）」这份 10 人分析结果，可离线查看。
+
 ---
 
 ## 演示账号
@@ -108,14 +163,13 @@ node server.js
 | 教师 | `wangfang` | 王芳 · 语文 |
 | 教师 | `zhangwei` | 张伟 · 英语 |
 | 教师 | `liuyang` | 刘洋 · 物理 |
-| 学生 | `student` | 张伟杰 |
-| 学生 | `s1` … `s19` | 其他学生 |
 | 家长 | `parent` | 张建国（绑定张伟杰） |
 | 管理员 | `admin` | 系统管理员 |
 
+> 学生账号（`student`、`s1`…`s19`）仍保留在数据库中，但学生端已合并至家长端，学生账号登录会被拒绝。
+
 角色入口：
 - 教师 / 管理员：<http://127.0.0.1:8787/login>
-- 学生：<http://127.0.0.1:8787/student/login>
 - 家长：<http://127.0.0.1:8787/parent/index>
 
 ---
@@ -153,13 +207,17 @@ smartviso/
     ├── scan.js                # 扫描批改流水线 + 班级分析
     ├── ocr.js                 # 答题卡识别引擎（可插拔）
     ├── ai.js                  # 客观题 / 简答题 / 作文评分
+    ├── deepseek.js            # DeepSeek 视觉大模型客户端（真实 AI 识别）
+    ├── ai_scan.js             # 真实 AI 作业分析：上传 / 批改 / 入库 / 分析
+    ├── ai-seed-data.json      # 二年级口算小测 · 真实 AI 分析结果（种子 fixture）
     └── views/
         ├── login.js           # 登录页
         ├── teacher.js         # 教师工作台
         ├── teacher_pages.js   # 学情分析、题库、组卷、协作群、视频、AI 助手
         ├── teacher_extra.js   # 任务、作业、答题卡、作文、晨读、抽选器
         ├── scan_views.js      # 扫描上传 / 班级分析 / 学生详情
-        ├── student.js         # 学生端
+        ├── ai_views.js        # AI 作业分析：上传 / 报告 / 原卷详情
+        ├── student.js         # 学生端视图（已并入家长端复用）
         ├── parent.js          # 家长端
         ├── admin.js           # 学校管理端
         └── profile.js         # 个人中心
@@ -173,10 +231,10 @@ smartviso/
 
 | 角色 | 路由 |
 |---|---|
-| 公共 | `/` `/login` `/student/login` `/parent/index` `/register` `/forgot_password` `/logout` `/profile` |
-| 教师 | `/teacher/dashboard` `/teacher/workbench` `/teacher/tasks` `/teacher/homework` `/teacher/homework/detail?id=` `/teacher/scan` `/teacher/scan/class?id=` `/teacher/scan/student?id=` `/teacher/cards` `/teacher/essay` `/teacher/reading` `/teacher/picker` `/teacher/learning_analytics` `/teacher/risk_students` `/teacher/grading_records` `/teacher/question_bank` `/teacher/question_bank/paper_center` `/teacher/groups` `/teacher/combo_list` `/teacher/video_courses` `/teacher/classes` `/game/random_picker` `/teacher/dashboard?page=game` `/teacher/dashboard?page=shixiaozhi` |
-| 学生 | `/student/dashboard` `/student/homework` `/student/homework/detail?id=` `/student/scan/detail?id=` `/student/grades` `/student/wrong` `/student/report` `/student/video` |
-| 家长 | `/parent/home` `/parent` `/parent/report` `/parent/profile` `/parent/paper` `/parent/scan/detail?id=` |
+| 公共 | `/` `/login` `/parent/index` `/register` `/forgot_password` `/logout` `/profile` |
+| 教师 | `/teacher/dashboard` `/teacher/workbench` `/teacher/tasks` `/teacher/homework` `/teacher/homework/detail?id=` `/teacher/ai-check` `/teacher/ai-check/report?id=` `/teacher/ai-check/item?id=` `/teacher/scan`（→ ai-check） `/teacher/scan/class?id=` `/teacher/scan/student?id=` `/teacher/cards` `/teacher/essay` `/teacher/reading` `/teacher/picker` `/teacher/learning_analytics` `/teacher/risk_students` `/teacher/grading_records` `/teacher/question_bank` `/teacher/question_bank/paper_center` `/teacher/groups` `/teacher/combo_list` `/teacher/video_courses` `/teacher/classes` `/game/random_picker` `/teacher/dashboard?page=game` `/teacher/dashboard?page=shixiaozhi` |
+| 家长 | `/parent/home` `/parent` `/parent/homework` `/parent/homework/detail?id=` `/parent/grades` `/parent/wrong` `/parent/report` `/parent/video` `/parent/paper` `/parent/profile` `/parent/scan/detail?id=` |
+| 家长（原学生端） | 旧链接 `/student/*` 302 → `/parent/*`；`/student/login` → `/parent/index` |
 | 管理员 | `/school_admin/dashboard` `/school_admin/students` `/school_admin/classes` `/school_admin/teachers` `/school_admin/subjects` `/school_admin/school` `/school_admin/import` `/school_admin/workbench_banners` `/school_admin/finance` `/school_admin/notifications` `/school_admin/settings` `/school_admin/profile` |
 
 ### API
@@ -186,12 +244,16 @@ smartviso/
 | POST | `/login` | 账号密码登录（含滑块验证） |
 | POST | `/api/send_sms.php` | 发送短信验证码 |
 | POST | `/api/slider_captcha.php` | 滑块验证码校验 |
-| POST | `/api/homework/submit` | 学生提交作业 |
+| POST | `/api/homework/submit` | 家长为孩子提交作业（自动批改） |
 | POST | `/api/homework/create` | 教师创建作业 |
 | POST | `/api/essay/create` | 布置作文 |
 | POST | `/api/task/create` | 创建批改任务 |
 | POST | `/api/task/complete` `/api/task/delete` | 完成任务 / 删除任务 |
-| POST | `/api/scan/batch` | 批量扫描上传并批改 |
+| POST | `/api/ai/scan/create` | 新建 AI 作业分析任务 |
+| POST | `/api/ai/analyze` | **上传作业照片（dataUrl）→ DeepSeek 视觉识别批改** |
+| POST | `/api/ai/scan/summary` | AI 分析汇总（每题错误率/需讲解） |
+| POST | `/api/ai/scan/delete` | 删除 AI 分析任务 |
+| POST | `/api/scan/batch` | 批量扫描上传并批改（本地模拟引擎） |
 | POST | `/api/scan/class_analysis` | 班级分析数据 |
 | POST | `/api/student/add` `/api/teacher/add` `/api/class/add` | 管理员新增 |
 | POST | `/api/subject/add` `/api/subject/delete` | 学科管理 |
@@ -224,13 +286,34 @@ smartviso/
 | `video_courses` / `reading_records` | 视频课程 / 晨读记录 |
 | `invites` | 邀请码 |
 | `settings` | 系统设置（学期、注册开关、公告） |
+| `ai_scans` | AI 作业分析任务（一次批量上传） |
+| `ai_scan_items` | 每张照片的分析结果（学生姓名/得分/评语/原图） |
+| `ai_scan_questions` | 每题 AI 识别结果（算式/学生作答/正确答案/对错/解析） |
 | `sessions` | 会话 |
 
 ---
 
 ## 核心机制
 
-### 扫描批改流水线
+### 真实 AI 作业分析（`src/deepseek.js` + `src/ai_scan.js`）
+
+```
+POST /api/ai/analyze { scan_id, dataUrl }
+  → parseDataUrl()            解析 data:image/...;base64
+  → saveImage()               写入 public/images/ai-uploads/<日期>/
+  → analyzeHomeworkPhoto()    DeepSeek 视觉模型（deepseek-flash）
+        prompt: 逐题识别「算式 / 学生作答 / 正确答案 / 对错 / 解析」
+        response_format: json_object，max_tokens 4000
+  → normalizeResult()         字段归一 + 类型兜底
+  → 写入 ai_scan_items + ai_scan_questions
+  → analyzeScan()             按 expression 归并 → 每题错误率 / 需讲解（≥50%）
+```
+
+- 模型输出非法 JSON 时做一次修复重试（`extractJson` 先尝试截取 `{...}`）
+- 单张失败不影响整批：返回 `{success:false, error, image_path}`，UI 逐张展示状态
+- 支持 `DEEPSEEK_BASE_URL` 指向兼容网关；Key 只从环境变量或 `data/ai-config.json` 读取，**不入库**
+
+### 扫描批改流水线（本地模拟，保留）
 
 ```
 上传答题卡
@@ -252,7 +335,7 @@ recognizeSheet(questions, studentId, ability)
 // => [{ question_id, answer, confidence }]
 ```
 
-当前实现为**确定性模拟引擎**（无需外部依赖，可复现）。若需接入真实 OCR（如 PaddleOCR / 百度 OCR / 腾讯云），只需替换该函数实现，上层链路无需改动。
+当前实现为**确定性模拟引擎**（无需外部依赖，可复现）。真实识别走 `src/deepseek.js` 的 `analyzeHomeworkPhoto()`。
 
 ### 评分引擎（`src/ai.js`）
 
@@ -293,7 +376,8 @@ styles.css → appearance.css → night.css → app.css → theme.css
 项目自带端到端测试脚本（全部基于 Node 原生 `fetch`，无需测试框架）：
 
 ```bash
-node smoke_test.js          # 全角色 43 条路由冒烟
+node smoke_test.js          # 全角色页面冒烟 + 学生端下线跳转校验
+node test_ai_and_parent.js  # AI 作业分析页面 + 上传 API 真实调用 + 家长端合并后的页面
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由
 node test_admin_routes.js   # 管理员路由
@@ -303,7 +387,7 @@ node test_create.js         # 创建类接口
 node test_crud.js           # CRUD 接口
 ```
 
-测试前请确保服务已启动（默认 8787）。
+测试前请确保服务已启动（默认 8787）。`test_ai_and_parent.js` 会真实调用 DeepSeek（需配置 Key），并会产生一条测试任务记录。
 
 ---
 

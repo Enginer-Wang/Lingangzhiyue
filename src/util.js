@@ -44,7 +44,7 @@ function readBody(req) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > 10 * 1024 * 1024) { req.destroy(); return resolve(null); }
+      if (size > 30 * 1024 * 1024) { req.destroy(); return resolve(null); }
       chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));

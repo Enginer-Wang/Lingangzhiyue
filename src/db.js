@@ -17,7 +17,40 @@ function initDB() {
   createSchema();
   const cnt = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
   if (cnt === 0) seed();
+  else if (db.prepare('SELECT COUNT(*) AS c FROM ai_scans').get().c === 0) seedAiFixture();
   return db;
+}
+
+// 把真实 DeepSeek 视觉分析结果（src/ai-seed-data.json）写入 AI 作业分析种子
+function seedAiFixture() {
+  try {
+    const p = path.join(__dirname, 'ai-seed-data.json');
+    if (!fs.existsSync(p)) return;
+    const fx = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const teacher = db.prepare("SELECT id FROM users WHERE role='teacher' ORDER BY id LIMIT 1").get();
+    const subj = db.prepare('SELECT id FROM subjects WHERE name = ?').get(fx.subject_name || '数学');
+    const tid = teacher ? teacher.id : 1;
+    const now = fx.created_at || todayStr();
+    const scanId = db.prepare('INSERT INTO ai_scans (teacher_id, title, subject_id, class_id, status, image_count, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(tid, fx.title || 'AI 作业分析', subj ? subj.id : 2, 3, 'done', fx.items.length, fx.model || 'deepseek-flash', now).lastInsertRowid;
+    const insItem = db.prepare(`INSERT INTO ai_scan_items
+      (scan_id, teacher_id, image_path, student_name, score, total, correct_count, wrong_count, summary, model, raw_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const insQ = db.prepare(`INSERT INTO ai_scan_questions
+      (item_id, scan_id, no, expression, student_answer, correct_answer, is_correct, analysis)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const it of fx.items) {
+      const itemId = insItem.run(scanId, tid, it.image_path, it.student_name, it.score, it.total, it.correct_count, it.wrong_count,
+        it.summary || '', it.model || 'deepseek-flash', JSON.stringify(it), now).lastInsertRowid;
+      for (const q of it.problems) {
+        insQ.run(itemId, scanId, q.no, q.expression, q.student_answer, q.correct_answer, q.is_correct ? 1 : 0, q.analysis || '');
+      }
+    }
+    return scanId;
+  } catch (e) {
+    console.error('[seedAiFixture]', e.message);
+    return null;
+  }
 }
 
 function createSchema() {
@@ -188,6 +221,44 @@ function createSchema() {
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT
+  );
+  -- AI 真实作业分析（DeepSeek 视觉模型）：一次上传 = 一个 scan，一张照片 = 一个 item
+  CREATE TABLE IF NOT EXISTS ai_scans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    teacher_id INTEGER NOT NULL,
+    title TEXT,
+    subject_id INTEGER,
+    class_id INTEGER,
+    status TEXT DEFAULT 'done',
+    image_count INTEGER DEFAULT 0,
+    model TEXT,
+    created_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS ai_scan_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    scan_id INTEGER NOT NULL,
+    teacher_id INTEGER,
+    image_path TEXT,
+    student_name TEXT,
+    score REAL DEFAULT 0,
+    total REAL DEFAULT 100,
+    correct_count INTEGER DEFAULT 0,
+    wrong_count INTEGER DEFAULT 0,
+    summary TEXT,
+    model TEXT,
+    raw_json TEXT,
+    created_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS ai_scan_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL,
+    scan_id INTEGER NOT NULL,
+    no INTEGER,
+    expression TEXT,
+    student_answer TEXT,
+    correct_answer TEXT,
+    is_correct INTEGER DEFAULT 0,
+    analysis TEXT
   );
   `);
 }
@@ -434,6 +505,9 @@ function seed() {
   insSetting.run('term', '2026 学年第二学期');
   insSetting.run('allow_register', '1');
   insSetting.run('notice', '欢迎使用临港慧批智慧批改系统');
+
+  // ---- AI 作业分析演示数据（真实 DeepSeek 视觉分析结果固化的 fixture）----
+  seedAiFixture();
 }
 
 function getDB() { return db; }

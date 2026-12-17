@@ -119,6 +119,13 @@ function homeBody(user, child) {
     ${kpiCard({ label: '学习等级', value: level, icon: 'fa-medal', bg: '#8b5cf6' })}
   </div>
 
+  <div class="grid-4" style="margin-top:16px;">
+    <a class="card" href="/parent/homework" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-pen-to-square" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">我的作业</div><div style="font-size:0.78rem;color:var(--text-sub);">替孩子作答提交</div></a>
+    <a class="card" href="/parent/wrong" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-book-open" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">错题本</div><div style="font-size:0.78rem;color:var(--text-sub);">错题复习与随机练习</div></a>
+    <a class="card" href="/parent/report" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-file-lines" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">学习报告</div><div style="font-size:0.78rem;color:var(--text-sub);">成绩趋势与学习建议</div></a>
+    <a class="card" href="/parent/paper" style="display:block;text-decoration:none;color:inherit;padding:16px 18px;"><i class="fas fa-camera" style="color:#2563eb;"></i><div style="font-weight:700;margin-top:6px;">查看原卷</div><div style="font-size:0.78rem;color:var(--text-sub);">原卷图 + 逐题详解</div></a>
+  </div>
+
   <div class="grid-2">
     <div class="card">
       <div class="card-title"><i class="fas fa-chart-bar"></i>历史成绩列表<a class="ct-extra" href="/parent/paper">查看原卷分析 <i class="fas fa-arrow-right"></i></a></div>
@@ -414,16 +421,50 @@ function parentPaper(user, id) {
   return pageShell({ user, role: 'parent', title: '查看原卷', active: 'home', body });
 }
 
+// ---------------- 学生功能并入家长端（以孩子的数据渲染） ----------------
+const studentViews = require('./student');
+
+function withChild(user, render) {
+  const children = childrenOf(user);
+  if (!children.length) {
+    const body = `<div class="card">${emptyState('尚未绑定孩子，请前往「个人中心」添加')}</div>
+      <div style="text-align:center;margin-top:16px;"><a class="btn btn-primary" href="/parent/profile"><i class="fas fa-user-plus"></i>去添加孩子</a></div>`;
+    return pageShell({ user, role: 'parent', title: '学习中心', active: 'home', body });
+  }
+  const child = children[0];
+  studentViews.setParentContext({ parent: user, child });
+  try {
+    const out = render(child);
+    return out ? String(out).replace(/\/student\//g, '/parent/') : null;
+  } finally {
+    studentViews.clearParentContext();
+  }
+}
+
+const parentHomework = (user) => withChild(user, (c) => studentViews.studentHomework(c));
+const parentHomeworkDetail = (user, id) => withChild(user, (c) => studentViews.studentHomeworkDetail(c, id));
+const parentGrades = (user) => withChild(user, (c) => studentViews.studentGrades(c));
+const parentWrong = (user) => withChild(user, (c) => studentViews.studentWrong(c));
+const parentStudyReport = (user) => withChild(user, (c) => studentViews.studentReport(c));
+const parentVideo = (user) => withChild(user, (c) => studentViews.studentVideo(c));
+
 // ---------------- 分发器 ----------------
 function renderPage(user, pathname) {
   switch (pathname) {
     case '/parent/home':
     case '/parent': return parentHome(user);
-    case '/parent/report': return parentReport(user);
+    case '/parent/report': return parentStudyReport(user);
     case '/parent/profile': return parentProfile(user);
     case '/parent/paper': return parentPaper(user);
+    case '/parent/homework': return parentHomework(user);
+    case '/parent/grades': return parentGrades(user);
+    case '/parent/wrong': return parentWrong(user);
+    case '/parent/video': return parentVideo(user);
     default: return null;
   }
 }
 
-module.exports = { parentHome, parentReport, parentProfile, parentPaper, renderPage };
+module.exports = {
+  parentHome, parentReport, parentProfile, parentPaper, renderPage,
+  parentHomework, parentHomeworkDetail, parentGrades, parentWrong, parentStudyReport, parentVideo, withChild,
+};
