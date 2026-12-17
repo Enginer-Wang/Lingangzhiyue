@@ -73,11 +73,20 @@ function adminClasses(user) {
     SELECT c.*, (SELECT COUNT(*) FROM users u WHERE u.class_id = c.id AND u.role='student') AS cnt FROM classes c ORDER BY c.id`).all();
   const trs = rows.map((r) => `<tr>
     <td style="font-weight:600;">${esc(r.name)}</td><td>${esc(r.grade || '—')}</td><td>${r.cnt} 人</td>
-    <td><button class="btn btn-ghost btn-sm" onclick="toast('班级人数与名单可在「学生管理」查看')"><i class="fas fa-eye"></i>查看</button></td>
+    <td><button class="btn btn-ghost btn-sm" onclick="viewClass(${r.id})"><i class="fas fa-eye"></i>查看</button></td>
   </tr>`).join('');
+  const allStu = db.prepare("SELECT id, name, student_no, class_id FROM users WHERE role = 'student' ORDER BY student_no").all();
+  const byClass = {};
+  for (const s of allStu) (byClass[s.class_id] = byClass[s.class_id] || []).push({ name: s.name, no: s.student_no || '—' });
   const body = pageHead('班级管理', '年级班级设置与管理。', `<button class="btn btn-primary" onclick="openClassAdd()"><i class="fas fa-plus"></i>新增班级</button>`) + `
   ${card('班级列表', 'fa-school', `<div class="table-wrap"><table class="tbl"><thead><tr><th>班级</th><th>年级</th><th>学生数</th><th>操作</th></tr></thead><tbody>${trs}</tbody></table></div>`)}`;
   const extraJs = `<script>
+window.__CLASS_STUDENTS = ${JSON.stringify(byClass).replace(/</g, '\\u003c')};
+window.viewClass = function(id){
+  var list = window.__CLASS_STUDENTS[id] || [];
+  var rows = list.length ? list.map(function(s,i){ return '<tr><td>'+(i+1)+'</td><td>'+s.name+'</td><td>'+s.no+'</td></tr>'; }).join('') : '<tr><td colspan="3" style="text-align:center;color:#94a3b8;">该班级暂无学生</td></tr>';
+  showModal('班级学生名单', '<table class="tbl"><thead><tr><th>#</th><th>姓名</th><th>学号</th></tr></thead><tbody>'+rows+'</tbody></table>');
+};
 window.openClassAdd = function(){ showModal('新增班级', '<div class="field"><label>班级名称</label><input id="caName" placeholder="如 七年级(4)班"></div><div class="field"><label>年级</label><input id="caGrade" placeholder="如 七年级"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="submitClassAdd(this)"><i class="fas fa-check"></i>保存</button></div>'); };
 window.submitClassAdd = function(btn){ var name=document.getElementById('caName').value.trim(); if(!name){ toast('请填写班级名称'); return; } btn.disabled=true; fetch('/api/class/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,grade:document.getElementById('caGrade').value.trim()})}).then(function(r){return r.json();}).then(function(d){ if(d.success){ toast('已新增班级 '+name); setTimeout(function(){location.reload();},600); } else { toast(d.error||'新增失败'); btn.disabled=false; } }); };
 </script>`;
@@ -107,39 +116,86 @@ window.submitTeacherAdd = function(btn){ var name=document.getElementById('taNam
 
 // ---------- 数据导入 ----------
 function adminImport(user) {
-  const body = pageHead('数据导入', 'Excel 批量导入学生与教师数据。') + `
+  const body = pageHead('数据导入', 'CSV 批量导入学生数据。') + `
   ${card('导入说明', 'fa-file-import', `<div style="line-height:1.9;color:var(--text-sub);font-size:0.88rem;">
-    <div><i class="fas fa-circle-check" style="color:var(--green);margin-right:8px;"></i>支持 .xlsx / .csv 格式</div>
-    <div><i class="fas fa-circle-check" style="color:var(--green);margin-right:8px;"></i>学生导入：姓名、学号、班级</div>
-    <div><i class="fas fa-circle-check" style="color:var(--green);margin-right:8px;"></i>教师导入：姓名、学科、手机号</div>
+    <div><i class="fas fa-circle-check" style="color:var(--green);margin-right:8px;"></i>支持 .csv 文件（UTF-8），首行表头：姓名,学号,班级</div>
+    <div><i class="fas fa-circle-check" style="color:var(--green);margin-right:8px;"></i>学生导入：姓名、学号、班级（班级不存在会自动新建）</div>
+    <div><i class="fas fa-circle-check" style="color:var(--green);margin-right:8px;"></i>已存在的学号会自动跳过，默认密码 123456</div>
+    <div style="margin-top:8px;"><a href="data:text/csv;charset=utf-8,%E5%A7%93%E5%90%8D%2C%E5%AD%A6%E5%8F%B7%2C%E7%8F%AD%E7%BA%A7%0A%E5%BC%A0%E4%B8%89%2C20260001%2C%E4%B8%83%E5%B9%B4%E7%BA%A7(1)%E7%8F%AD" download="学生导入模板.csv" style="color:var(--primary);font-weight:600;">下载 CSV 模板</a></div>
   </div>`)}
   <div class="card" style="margin-top:16px;"><div style="border:2px dashed #c7d2fe;border-radius:14px;padding:40px;text-align:center;color:var(--text-sub);">
     <i class="fas fa-file-excel" style="font-size:2rem;color:#4f7cf7;display:block;margin-bottom:10px;"></i>
-    <div style="font-weight:600;">选择 Excel 文件进行导入</div>
+    <div style="font-weight:600;">选择 CSV 文件进行导入</div>
     <div id="importFileName" style="color:#98a2b6;font-size:0.8rem;margin-top:4px;"></div>
-    <input type="file" id="importFile" accept=".xlsx,.csv" style="display:none;" onchange="document.getElementById('importFileName').textContent = this.files[0] ? this.files[0].name : ''; document.getElementById('importBtn').style.display='inline-flex';">
+    <input type="file" id="importFile" accept=".csv" style="display:none;" onchange="document.getElementById('importFileName').textContent = this.files[0] ? this.files[0].name : ''; document.getElementById('importBtn').style.display='inline-flex';">
     <button class="btn btn-outline btn-sm" style="margin-top:14px;" onclick="document.getElementById('importFile').click()"><i class="fas fa-folder-open"></i>选择文件</button>
     <button class="btn btn-primary btn-sm" id="importBtn" style="margin-top:14px;display:none;" onclick="doImport(this)"><i class="fas fa-upload"></i>开始导入</button>
   </div></div>`;
   const extraJs = `<script>
-window.doImport = function(btn){ var f = document.getElementById('importFile'); if(!f.files.length){ toast('请先选择文件'); return; } btn.disabled=true; btn.textContent='导入中…'; setTimeout(function(){ toast('导入完成：已导入 '+f.files[0].name); btn.disabled=false; btn.textContent='开始导入'; document.getElementById('importFileName').textContent=''; btn.style.display='none'; f.value=''; }, 1200); };
+window.doImport = function(btn){
+  var f = document.getElementById('importFile');
+  if (!f.files.length) { toast('请先选择文件'); return; }
+  btn.disabled = true; btn.textContent = '导入中…';
+  var fr = new FileReader();
+  fr.onload = function(){
+    var text = String(fr.result || '').replace(/^\\uFEFF/, '');
+    var lines = text.split(/\\r?\\n/).filter(function(l){ return l.trim(); });
+    var rows = [];
+    for (var i = 0; i < lines.length; i++) {
+      var c = lines[i].split(/,|，|\\t/).map(function(s){ return s.trim().replace(/^"|"$/g, ''); });
+      if (i === 0 && (c[0].indexOf('姓名') >= 0 || c[0].toLowerCase() === 'name')) continue;
+      if (!c[0]) continue;
+      rows.push({ name: c[0], student_no: c[1] || '', class_name: c[2] || '' });
+    }
+    if (!rows.length) { toast('未解析到数据行（表头：姓名,学号,班级）'); btn.disabled = false; btn.textContent = '开始导入'; return; }
+    fetch('/api/admin/import-students', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ rows: rows }) })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (d.success) { toast('导入完成：成功 ' + d.imported + ' 人，跳过 ' + d.skipped + ' 人'); setTimeout(function(){ location.reload(); }, 900); }
+        else { toast(d.error || '导入失败'); btn.disabled = false; btn.textContent = '开始导入'; }
+      }).catch(function(){ toast('网络错误'); btn.disabled = false; btn.textContent = '开始导入'; });
+  };
+  fr.readAsText(f.files[0], 'utf-8');
+};
 </script>`;
   return pageShell({ user, role: 'admin', title: '数据导入', active: 'import', body, extraJs });
 }
 
-// ---------- Banner 图设置 ----------
+// ---------- Banner 图设置（持久化） ----------
 function adminBanners(user) {
-  const items = ['教学节宣传', 'AI 批改推广', '家校共育'];
-  const grid = items.map((n, i) => `<div class="card" style="text-align:center;padding:20px;">
-    <div style="width:100%;height:80px;border-radius:10px;background:linear-gradient(135deg,#4f7cf7,#7b6cf0);display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px;"><i class="fas fa-image" style="font-size:1.4rem;"></i></div>
-    <div style="font-weight:700;">${esc(n)}</div><div style="color:var(--text-mute);font-size:0.76rem;margin-top:4px;">Banner ${i + 1}</div>
-    <button class="btn btn-ghost btn-sm" style="margin-top:10px;" onclick="editBanner('${esc(n)}')"><i class="fas fa-pen"></i>编辑</button>
-  </div>`).join('');
+  const db = getDB();
+  const items = db.prepare('SELECT * FROM banners ORDER BY sort, id').all();
+  const grid = items.length ? items.map((b, i) => `<div class="card" style="text-align:center;padding:20px;">
+    <div style="width:100%;height:80px;border-radius:10px;background:linear-gradient(135deg,#4f7cf7,#7b6cf0);display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px;overflow:hidden;">${b.image ? `<img src="${esc(b.image)}" style="width:100%;height:100%;object-fit:cover;">` : `<i class="fas fa-image" style="font-size:1.4rem;"></i>`}</div>
+    <div style="font-weight:700;">${esc(b.title)}</div><div style="color:var(--text-mute);font-size:0.76rem;margin-top:4px;">Banner ${i + 1}</div>
+    <div style="margin-top:10px;display:flex;gap:6px;justify-content:center;">
+      <button class="btn btn-ghost btn-sm" onclick="editBanner(${b.id})"><i class="fas fa-pen"></i>编辑</button>
+      <button class="btn btn-ghost btn-sm" onclick="deleteBanner(${b.id})"><i class="fas fa-trash"></i>删除</button>
+    </div>
+  </div>`).join('') : emptyState('暂无 Banner，点击右上角「新增」添加');
   const body = pageHead('Banner 图设置', '管理工作台顶部 Banner 图。', `<button class="btn btn-primary" onclick="addBanner()"><i class="fas fa-plus"></i>新增</button>`) + `<div class="grid-3">${grid}</div>`;
   const extraJs = `<script>
-window.addBanner = function(){ showModal('新增 Banner', '<div class="field"><label>Banner 标题</label><input id="bnTitle" placeholder="如 新学期宣传"></div><div class="field"><label>图片</label><input type="file" id="bnFile" accept="image/*"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="saveBanner(this)"><i class="fas fa-check"></i>保存</button></div>'); };
-window.saveBanner = function(btn){ var t=document.getElementById('bnTitle').value.trim(); if(!t){ toast('请填写标题'); return; } toast('Banner「'+t+'」已保存'); btn.closest('div').parentNode.parentNode.parentNode.remove(); };
-window.editBanner = function(name){ showModal('编辑 Banner', '<div class="field"><label>标题</label><input id="bnTitle2" value="'+name+'"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="toast(\\'已保存：\\'+document.getElementById(\\'bnTitle2\\').value); this.closest(\\'div\\').parentNode.parentNode.parentNode.remove();"><i class="fas fa-check"></i>保存</button></div>'); };
+window.__BANNERS = ${JSON.stringify(items.map((b) => ({ id: b.id, title: b.title, image: b.image || '' }))).replace(/</g, '\\u003c')};
+window.addBanner = function(){
+  showModal('新增 Banner', '<div class="field"><label>Banner 标题</label><input id="bnTitle" placeholder="如 新学期宣传"></div><div class="field"><label>图片地址（可选）</label><input id="bnImage" placeholder="/images/features/1.jpg"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="saveBanner(0)"><i class="fas fa-check"></i>保存</button></div>');
+};
+window.editBanner = function(id){
+  var b = (window.__BANNERS || []).filter(function(x){ return x.id === id; })[0] || {};
+  showModal('编辑 Banner', '<div class="field"><label>Banner 标题</label><input id="bnTitle" value="' + (b.title || '').replace(/"/g, '&quot;') + '"></div><div class="field"><label>图片地址（可选）</label><input id="bnImage" value="' + (b.image || '').replace(/"/g, '&quot;') + '"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="saveBanner(' + id + ')"><i class="fas fa-check"></i>保存</button></div>');
+};
+window.saveBanner = function(id){
+  var t = document.getElementById('bnTitle').value.trim();
+  if (!t) { toast('请填写标题'); return; }
+  fetch('/api/admin/banner/save', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: id, title: t, image: document.getElementById('bnImage').value.trim() }) })
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (d.success) { toast('已保存'); setTimeout(function(){ location.reload(); }, 500); } else { toast(d.error || '保存失败'); } });
+};
+window.deleteBanner = function(id){
+  if (!confirm('确定删除该 Banner？')) return;
+  fetch('/api/admin/banner/delete', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: id }) })
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (d.success) { toast('已删除'); setTimeout(function(){ location.reload(); }, 400); } });
+};
 </script>`;
   return pageShell({ user, role: 'admin', title: 'Banner 图设置', active: 'workbench_banners', body, extraJs });
 }

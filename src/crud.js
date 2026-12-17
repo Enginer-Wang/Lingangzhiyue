@@ -129,8 +129,100 @@ function handleSettingsSave(req, res, body, user) {
   json(res, 200, { success: true });
 }
 
+// ---------- 管理员：CSV 学生批量导入 ----------
+function handleStudentImport(req, res, body, user) {
+  const db = getDB();
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+  if (!rows.length) { json(res, 200, { success: false, error: '没有可导入的数据行' }); return; }
+  const schoolId = user.school_id || 1;
+  const insUser = db.prepare(`INSERT INTO users (uid, username, password_hash, name, role, phone, subject_id, class_id, school_id, student_no, avatar_hue, created_at)
+    VALUES (?, ?, ?, ?, 'student', NULL, NULL, ?, ?, ?, ?, ?)`);
+  let imported = 0, skipped = 0, n = 0;
+  const errors = [];
+  for (const r of rows) {
+    const name = String((r && r.name) || '').trim();
+    const no = String((r && (r.student_no || r.no || r['学号'])) || '').trim();
+    const className = String((r && (r.class_name || r.class || r['班级'])) || '').trim();
+    if (!name) { skipped++; continue; }
+    if (no && db.prepare("SELECT id FROM users WHERE username = ? OR student_no = ?").get(no, no)) { skipped++; continue; }
+    let cls = className ? db.prepare('SELECT id FROM classes WHERE name = ?').get(className) : null;
+    try {
+      if (className && !cls) cls = { id: db.prepare('INSERT INTO classes (school_id, name, grade) VALUES (?, ?, ?)').run(schoolId, className, '').lastInsertRowid };
+      const classId = cls ? cls.id : 3;
+      insUser.run('S' + uid(''), no || ('stu' + Date.now() + n), hashPassword('123456'), name, classId, schoolId, no || null, (n * 37) % 360, todayStr());
+      imported++;
+    } catch (e) { skipped++; errors.push(name + ': ' + e.message); }
+    n++;
+  }
+  json(res, 200, { success: true, imported, skipped, errors: errors.slice(0, 5) });
+}
+
+// ---------- 管理员：Banner 图（持久化） ----------
+function handleBannerSave(req, res, body, user) {
+  const db = getDB();
+  const title = String(body.title || '').trim();
+  if (!title) { json(res, 200, { success: false, error: '请填写 Banner 标题' }); return; }
+  const image = String(body.image || '').trim();
+  const id = Number(body.id) || 0;
+  if (id) {
+    const r = db.prepare('UPDATE banners SET title = ?, image = ? WHERE id = ?').run(title, image, id);
+    json(res, 200, { success: r.changes > 0, id });
+  } else {
+    const rid = db.prepare('INSERT INTO banners (title, image, sort, created_at) VALUES (?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM banners), ?)')
+      .run(title, image, new Date().toISOString().slice(0, 16).replace('T', ' ')).lastInsertRowid;
+    json(res, 200, { success: true, id: rid });
+  }
+}
+
+function handleBannerDelete(req, res, body, user) {
+  const db = getDB();
+  const r = db.prepare('DELETE FROM banners WHERE id = ?').run(Number(body.id));
+  json(res, 200, { success: r.changes > 0 });
+}
+
+// ---------- 教师：答题卡模板（持久化） ----------
+function handleTemplateSave(req, res, body, user) {
+  const db = getDB();
+  const name = String(body.name || '').trim();
+  if (!name) { json(res, 200, { success: false, error: '请填写模板名称' }); return; }
+  const id = Number(body.id) || 0;
+  const desc = String(body.description || '').trim();
+  const size = String(body.size || 'A4').trim();
+  if (id) {
+    db.prepare('UPDATE card_templates SET name = ?, description = ?, size = ? WHERE id = ?').run(name, desc, size, id);
+    json(res, 200, { success: true, id });
+  } else {
+    const rid = db.prepare('INSERT INTO card_templates (name, description, size, color, icon) VALUES (?, ?, ?, ?, ?)')
+      .run(name, desc, size, '#667eea', 'fa-table-cells').lastInsertRowid;
+    json(res, 200, { success: true, id: rid });
+  }
+}
+
+function handleTemplateDelete(req, res, body, user) {
+  const db = getDB();
+  const r = db.prepare('DELETE FROM card_templates WHERE id = ?').run(Number(body.id));
+  json(res, 200, { success: r.changes > 0 });
+}
+
+// ---------- 教师：协作群加入（持久化） ----------
+function handleGroupJoin(req, res, body, user) {
+  const db = getDB();
+  const key = String(body.key || '').trim().slice(0, 80);
+  if (!key) { json(res, 200, { success: false, error: '协作群不存在' }); return; }
+  db.prepare('INSERT OR IGNORE INTO group_members (teacher_id, group_key, joined_at) VALUES (?, ?, ?)').run(user.id, key, new Date().toISOString().slice(0, 16).replace('T', ' '));
+  json(res, 200, { success: true });
+}
+
+function handleGroupLeave(req, res, body, user) {
+  const db = getDB();
+  db.prepare('DELETE FROM group_members WHERE teacher_id = ? AND group_key = ?').run(user.id, String(body.key || ''));
+  json(res, 200, { success: true });
+}
+
 module.exports = {
   handleTaskComplete, handleTaskDelete, handleStudentAdd, handleTeacherAdd,
   handleClassAdd, handleParentBind, handleParentPassword, handlePassword,
   handleSubjectAdd, handleSubjectDelete, handleSchoolUpdate, handleSettingsSave,
+  handleBannerSave, handleBannerDelete, handleTemplateSave, handleTemplateDelete,
+  handleGroupJoin, handleGroupLeave, handleStudentImport,
 };

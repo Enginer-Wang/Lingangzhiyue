@@ -15,10 +15,32 @@ function initDB() {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   createSchema();
+  ensureExtras();
   const cnt = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
   if (cnt === 0) seed();
   else if (db.prepare('SELECT COUNT(*) AS c FROM ai_scans').get().c === 0) seedAiFixture();
   return db;
+}
+
+// 增量表默认数据（banners / card_templates）—— 已有数据库也会执行
+function ensureExtras() {
+  try {
+    if (db.prepare('SELECT COUNT(*) c FROM banners').get().c === 0) {
+      const ins = db.prepare('INSERT INTO banners (title, image, sort, created_at) VALUES (?, ?, ?, ?)');
+      ['教学节宣传', 'AI 批改推广', '家校共育'].forEach((t, i) => ins.run(t, '', i + 1, todayStr()));
+    }
+    if (db.prepare('SELECT COUNT(*) c FROM card_templates').get().c === 0) {
+      const ins = db.prepare('INSERT INTO card_templates (name, description, size, color, icon) VALUES (?, ?, ?, ?, ?)');
+      [
+        ['语文答题卡', '作文格 + 默写 + 阅读理解', 'A4', '#f59e0b', 'fa-book-open'],
+        ['数学答题卡', '选择 + 填空 + 解答题', 'A4', '#667eea', 'fa-square-root-variable'],
+        ['英语答题卡', '听力 + 单选 + 完形 + 作文', 'A4', '#10b981', 'fa-language'],
+        ['物理答题卡', '选择 + 作图 + 计算', 'A4', '#8b5cf6', 'fa-atom'],
+        ['化学答题卡', '选择 + 填空 + 推断', 'A4', '#06b6d4', 'fa-flask'],
+        ['通用答题卡', '可自定义题号与分值', 'A3', '#64748b', 'fa-table-cells'],
+      ].forEach((c) => ins.run(c[0], c[1], c[2], c[3], c[4]));
+    }
+  } catch (e) { console.error('[ensureExtras]', e.message); }
 }
 
 // 把真实 DeepSeek 视觉分析结果（src/ai-seed-data.json）写入 AI 作业分析种子
@@ -288,6 +310,53 @@ function createSchema() {
     correct_answer TEXT,
     is_correct INTEGER DEFAULT 0,
     analysis TEXT
+  );
+  -- 教师日程（工作台日历）
+  CREATE TABLE IF NOT EXISTS schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    teacher_id INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    time TEXT,
+    title TEXT NOT NULL,
+    note TEXT,
+    created_at TEXT
+  );
+  -- AI 助手对话
+  CREATE TABLE IF NOT EXISTS ai_conversations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    teacher_id INTEGER NOT NULL,
+    title TEXT,
+    created_at TEXT,
+    updated_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS ai_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT,
+    created_at TEXT
+  );
+  -- 管理端 Banner / 教师答题卡模板 / 协作群成员
+  CREATE TABLE IF NOT EXISTS banners (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT,
+    image TEXT,
+    sort INTEGER DEFAULT 0,
+    created_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS card_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT,
+    description TEXT,
+    size TEXT,
+    color TEXT,
+    icon TEXT
+  );
+  CREATE TABLE IF NOT EXISTS group_members (
+    teacher_id INTEGER NOT NULL,
+    group_key TEXT NOT NULL,
+    joined_at TEXT,
+    PRIMARY KEY (teacher_id, group_key)
   );
   `);
 

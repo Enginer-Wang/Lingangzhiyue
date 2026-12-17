@@ -10,6 +10,8 @@ const aiScan = require('./ai_scan');
 const homeworkAi = require('./homework_ai');
 const aiAdmin = require('./ai_admin');
 const parentAnalysis = require('./parent_analysis');
+const schedule = require('./schedule');
+const aiChat = require('./ai_chat');
 const aiViews = require('./views/ai_views');
 const scanViews = require('./views/scan_views');
 const crud = require('./crud');
@@ -143,7 +145,10 @@ async function handleTeacher(req, res, pathname, url, user) {
     const page = url.searchParams.get('page');
     const pages = loadView('teacher_pages');
     if (page === 'game' && pages && pages.gameCenter) { html(res, pages.gameCenter(user)); return; }
-    if (page === 'shixiaozhi' && pages && pages.shixiaozhi) { html(res, pages.shixiaozhi(user)); return; }
+    if (page === 'shixiaozhi' && pages && pages.shixiaozhi) {
+      html(res, pages.shixiaozhi(user, { c: url.searchParams.get('c'), fresh: url.searchParams.get('new') === '1' }));
+      return;
+    }
     html(res, teacher.teacherDashboard(user));
     return;
   }
@@ -368,6 +373,72 @@ async function handleApi(req, res, pathname, url) {
       const user = getUser(req);
       if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleTaskDelete(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/schedule/create': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '无权限' }); return; }
+      schedule.handleCreate(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/schedule/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '无权限' }); return; }
+      schedule.handleDelete(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/teacher/ai-chat': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      await aiChat.handleChat(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/teacher/ai-conversation/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      aiChat.handleConversationDelete(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/admin/banner/save': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleBannerSave(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/admin/import-students': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleStudentImport(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/admin/banner/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleBannerDelete(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/template/save': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleTemplateSave(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/template/delete': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleTemplateDelete(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/group/join': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleGroupJoin(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/group/leave': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '无权限' }); return; }
+      crud.handleGroupLeave(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/student/add': {

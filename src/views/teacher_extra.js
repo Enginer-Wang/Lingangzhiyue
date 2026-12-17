@@ -213,6 +213,7 @@ function teacherHomework(user) {
   var btn = document.getElementById('toggleCreate');
   var panel = document.getElementById('createPanel');
   if (btn && panel) btn.addEventListener('click', function(){ panel.classList.toggle('hidden'); });
+  if (panel && location.search.indexOf('ai=1') >= 0) { panel.classList.remove('hidden'); setTimeout(function(){ panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100); }
 
   // 题目编辑器
   var qList = document.getElementById('qList');
@@ -402,22 +403,16 @@ function teacherScan(user) {
 
 // ---------- 答题卡模板 ----------
 function teacherCards(user) {
-  const templates = [
-    { name: '语文答题卡', icon: 'fa-book-open', color: '#f59e0b', desc: '作文格 + 默写 + 阅读理解', size: 'A4' },
-    { name: '数学答题卡', icon: 'fa-square-root-variable', color: '#667eea', desc: '选择 + 填空 + 解答题', size: 'A4' },
-    { name: '英语答题卡', icon: 'fa-language', color: '#10b981', desc: '听力 + 单选 + 完形 + 作文', size: 'A4' },
-    { name: '物理答题卡', icon: 'fa-atom', color: '#8b5cf6', desc: '选择 + 作图 + 计算', size: 'A4' },
-    { name: '化学答题卡', icon: 'fa-flask', color: '#06b6d4', desc: '选择 + 填空 + 推断', size: 'A4' },
-    { name: '通用答题卡', icon: 'fa-table-cells', color: '#64748b', desc: '可自定义题号与分值', size: 'A3' },
-  ];
+  const db = getDB();
+  const templates = db.prepare('SELECT * FROM card_templates ORDER BY id').all();
 
   const cards = templates.map((t) => `
     <div class="card" style="display:flex;gap:14px;align-items:flex-start;">
-      <div style="width:46px;height:46px;border-radius:12px;background:${t.color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0;"><i class="fas ${t.icon}"></i></div>
+      <div style="width:46px;height:46px;border-radius:12px;background:${t.color || '#64748b'};color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0;"><i class="fas ${t.icon || 'fa-table-cells'}"></i></div>
       <div style="flex:1;">
         <div style="font-weight:700;">${escapeHtml(t.name)}</div>
-        <div style="font-size:0.8rem;color:var(--text-sub);margin:4px 0;">${escapeHtml(t.desc)}</div>
-        <div style="display:flex;gap:6px;align-items:center;margin-top:8px;">${badge(t.size, 'gray')}<span style="margin-left:auto;"><button class="btn btn-ghost btn-sm" onclick="editTpl('${escapeHtml(t.name)}')"><i class="fas fa-pen"></i>编辑</button><button class="btn btn-outline btn-sm" style="margin-left:6px;" onclick="downloadTpl('${escapeHtml(t.name)}')"><i class="fas fa-download"></i>下载</button></span></div>
+        <div style="font-size:0.8rem;color:var(--text-sub);margin:4px 0;">${escapeHtml(t.description || '')}</div>
+        <div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;">${badge(t.size || 'A4', 'gray')}<span style="margin-left:auto;"><button class="btn btn-ghost btn-sm" onclick="editTpl(${t.id})"><i class="fas fa-pen"></i>编辑</button><button class="btn btn-outline btn-sm" style="margin-left:6px;" onclick="downloadTpl('${escapeHtml(t.name)}')"><i class="fas fa-download"></i>下载</button><button class="btn btn-ghost btn-sm" style="margin-left:6px;" onclick="delTpl(${t.id})" title="删除模板"><i class="fas fa-trash"></i></button></span></div>
       </div>
     </div>`).join('');
 
@@ -426,12 +421,15 @@ function teacherCards(user) {
     <div><div class="ph-title">答题卡模板</div><div class="ph-desc">管理各科目答题卡模板，扫描批改时自动套用。</div></div>
     <button class="btn btn-primary" onclick="addTpl()"><i class="fas fa-plus"></i>新建模板</button>
   </div>
-  <div class="grid-3">${cards}</div>`;
+  <div class="grid-3">${cards || emptyState('暂无模板')}</div>`;
 
   const extraJs = `<script>
-window.addTpl = function(){ showModal('新建答题卡模板', '<div class="field"><label>模板名称</label><input id="tplName" placeholder="如 生物答题卡"></div><div class="field"><label>适用说明</label><input id="tplDesc" placeholder="选择 + 填空 + 简答"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="toast(\\'模板已创建：\\'+document.getElementById(\\'tplName\\').value); this.closest(\\'div\\').parentNode.parentNode.parentNode.remove();"><i class="fas fa-check"></i>保存</button></div>'); };
-window.editTpl = function(name){ showModal('编辑模板', '<div class="field"><label>模板名称</label><input id="tplName2" value="'+name+'"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="toast(\\'已保存：\\'+document.getElementById(\\'tplName2\\').value); this.closest(\\'div\\').parentNode.parentNode.parentNode.remove();"><i class="fas fa-check"></i>保存</button></div>'); };
-window.downloadTpl = function(name){ var text = '临港慧批 · ' + name + '\n================================\n一、选择题（每题 5 分）\n1. ______\n2. ______\n3. ______\n二、填空题（每题 5 分）\n4. ______\n5. ______\n三、解答题\n6. 解：\n'; var blob = new Blob([text], {type:'text/plain;charset=utf-8'}); var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.txt'; a.click(); toast('已下载「'+name+'」模板'); };
+window.__TPL = ${JSON.stringify(templates.map((t) => ({ id: t.id, name: t.name, description: t.description || '', size: t.size || 'A4' }))).replace(/</g, '\\u003c')};
+window.addTpl = function(){ showModal('新建答题卡模板', '<div class="field"><label>模板名称</label><input id="tplName" placeholder="如 生物答题卡"></div><div class="field"><label>适用说明</label><input id="tplDesc" placeholder="选择 + 填空 + 简答"></div><div class="field"><label>纸张规格</label><input id="tplSize" value="A4"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="saveTpl(0)"><i class="fas fa-check"></i>保存</button></div>'); };
+window.editTpl = function(id){ var t = (window.__TPL || []).filter(function(x){ return x.id === id; })[0] || {}; showModal('编辑模板', '<div class="field"><label>模板名称</label><input id="tplName" value="' + (t.name || '').replace(/"/g, '&quot;') + '"></div><div class="field"><label>适用说明</label><input id="tplDesc" value="' + (t.description || '').replace(/"/g, '&quot;') + '"></div><div class="field"><label>纸张规格</label><input id="tplSize" value="' + (t.size || 'A4') + '"></div><div style="text-align:right;"><button class="btn btn-primary" onclick="saveTpl(' + id + ')"><i class="fas fa-check"></i>保存</button></div>'); };
+window.saveTpl = function(id){ var n = document.getElementById('tplName').value.trim(); if (!n) { toast('请填写模板名称'); return; } fetch('/api/template/save', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: id, name: n, description: document.getElementById('tplDesc').value.trim(), size: document.getElementById('tplSize').value.trim() || 'A4' }) }).then(function(r){ return r.json(); }).then(function(d){ if (d.success) { toast('已保存模板'); setTimeout(function(){ location.reload(); }, 500); } else { toast(d.error || '保存失败'); } }); };
+window.delTpl = function(id){ if (!confirm('确定删除该模板？')) return; fetch('/api/template/delete', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: id }) }).then(function(r){ return r.json(); }).then(function(d){ if (d.success) { toast('已删除'); setTimeout(function(){ location.reload(); }, 400); } }); };
+window.downloadTpl = function(name){ var text = '临港慧批 · ' + name + '\\n================================\\n一、选择题（每题 5 分）\\n1. ______\\n2. ______\\n3. ______\\n二、填空题（每题 5 分）\\n4. ______\\n5. ______\\n三、解答题\\n6. 解：\\n'; var blob = new Blob([text], {type:'text/plain;charset=utf-8'}); var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.txt'; a.click(); toast('已下载「'+name+'」模板'); };
 </script>`;
 
   return pageShell({ user, role: 'teacher', title: '答题卡模板', active: 'cards', body, extraJs });

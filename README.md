@@ -229,6 +229,41 @@ EOF
 
 数据表：`parent_analyses`（每次上传一条记录）、`parent_analysis_questions`（逐题结果）。
 家长端页面统计：分析记录数 / 平均正确率 / 累计错题数。
+---
+
+## 工作台（Dashboard）真实交互
+
+**教师工作台 `/teacher/dashboard`**
+
+| 交互 | 实现 |
+|---|---|
+| 日历点击日期 | 弹出「添加日程」→ POST `/api/schedule/create`（schedules 表）→ 日期出现蓝色标记（has-sched），今日日程列出当天安排，可删除 |
+| 「点击日期添加日程」 | 打开今天的日程弹窗 |
+| AI 助手（hero 输入框 / 快捷 chips） | 真实调用 `POST /api/teacher/ai-chat` → DeepSeek → 弹窗展示回复 + 「去完整对话」 |
+| 学情概览卡片 | 真实统计：平均正确率 / 已批改份数 / 待关注学生数（来自 submissions / exam_records） |
+| 消息通知 | 真实数据：待批改任务数 + 最近 3 条学生提交（可点击查看） |
+| 智能提醒 | 由数据生成：待批改任务 / 平均分<60 学生数 / 今日无日程提示 |
+| 批改进度 / 最近提交 | 链接到班级分析 / 学生详情 |
+| 全部链接 | 已修正为绝对路径，crawl 校验 0 个 404 |
+
+**AI 助手完整页 `/teacher/dashboard?page=shixiaozhi`**
+
+- 会话持久化：`ai_conversations` + `ai_messages`（按老师隔离）
+- 左侧会话列表来自数据库，点击切换（`?page=shixiaozhi&c=<id>`）
+- 「新对话」→ `?page=shixiaozhi&new=1`
+- 发送消息 → `POST /api/teacher/ai-chat` → DeepSeek（系统提示带真实班级/学情数据）→ 回复入库并渲染
+- 支持 Enter 发送、Shift+Enter 换行
+
+**其他修复的真实按钮**
+
+- 教师「答题卡模板」：新建 / 编辑 / 删除 → card_templates 表（`/api/template/save|delete`）；下载为真实 txt 文件
+- 教师「协作群」加入 → group_members 表（`/api/group/join`），刷新后仍显示已加入
+- 教师「视频课程」卡片点击 → 弹出课程播放信息
+- 教师「单题组卷」筛选修复（学科/题型真实过滤）
+- 管理员「班级管理 → 查看」→ 弹出该班学生名单弹窗
+- 管理员「Banner 图设置」新增 / 编辑 / 删除 → banners 表（`/api/admin/banner/save|delete`）
+- 管理员「数据导入」→ 真实 CSV 解析并入库（`/api/admin/import-students`），自动建班级、跳过已存在学号
+
 
 ---
 
@@ -291,6 +326,8 @@ smartviso/
     ├── homework_ai.js         # 试卷解析 / 家长拍照提交批改 / 作业完成进度
     ├── ai_admin.js            # 管理员 AI 配置 / 连通性测试 / 余额查询
     ├── parent_analysis.js     # 家长自主作业分析：上传 / AI 分析 / 记录
+    ├── schedule.js            # 教师日程（日历）
+    ├── ai_chat.js             # AI 助手真实对话 + 会话持久化
     ├── ai-seed-data.json      # 二年级口算小测 · 真实 AI 分析结果（种子 fixture）
     └── views/
         ├── login.js           # 登录页
@@ -346,8 +383,14 @@ smartviso/
 | POST | `/api/school/update` `/api/settings/save` | 学校与系统设置 |
 | POST | `/api/parent/bind` `/api/parent/password` | 家长绑定子女 / 改密 |
 | POST | `/api/parent/analysis` `/api/parent/analysis/delete` | 家长自主上传作业照片分析 / 删除记录 |
-| POST | /api/password | 任意角色修改密码 |
-| POST | /api/admin/ai-settings /api/admin/ai-settings/save /api/admin/ai-settings/test /api/admin/ai-settings/balance | 管理员：AI API 设置 / 保存并测试 / 连通性 / 余额 |
+| POST | `/api/password` | 任意角色修改密码 |
+| POST | `/api/admin/ai-settings` `/api/admin/ai-settings/save` `/api/admin/ai-settings/test` `/api/admin/ai-settings/balance` | 管理员：AI API 设置 / 保存并测试 / 连通性 / 余额 |
+| POST | `/api/schedule/create` `/api/schedule/delete` | 教师日程（日历）新增 / 删除 |
+| POST | `/api/teacher/ai-chat` `/api/teacher/ai-conversation/delete` | AI 助手真实对话（DeepSeek）/ 删除会话 |
+| POST | `/api/template/save` `/api/template/delete` | 答题卡模板保存 / 删除 |
+| POST | `/api/group/join` `/api/group/leave` | 协作群加入 / 退出 |
+| POST | `/api/admin/banner/save` `/api/admin/banner/delete` | Banner 保存 / 删除 |
+| POST | `/api/admin/import-students` | CSV 批量导入学生 |
 | POST | `/api/invite/create` `/api/invite/disable` | 邀请码 |
 | POST | `/api/qrcode/generate` `/api/qrcode/status` `/api/qrcode/do_login` `/api/qrcode/confirm` | 扫码登录 |
 
@@ -379,6 +422,11 @@ smartviso/
 | `ai_scan_questions` | 每题 AI 识别结果（算式/学生作答/正确答案/对错/解析） |
 | `parent_analyses` | 家长自主作业分析记录（学生姓名/得分/评语/原图） |
 | `parent_analysis_questions` | 自主分析逐题结果（题干/作答/正确答案/对错/解析） |
+| `schedules` | 教师日程（日历） |
+| `ai_conversations` / `ai_messages` | AI 助手会话与消息 |
+| `banners` | 管理端 Banner 图 |
+| `card_templates` | 答题卡模板 |
+| `group_members` | 教师协作群成员 |
 | `sessions` | 会话 |
 
 ---
@@ -470,6 +518,7 @@ node smoke_test.js          # 全角色页面冒烟 + 学生端下线跳转校�
 node test_ai_and_parent.js  # AI 作业分析页面 + 上传 API 真实调用 + 家长端合并后的页面
 node test_homework_ai_flow.js # 上传试卷→AI解析→发布图片作业→家长拍照提交→双端查看（真实调用 API）
 node test_parent_analysis.js  # 家长自主上传作业照片 → AI 分析 → 记录 / 详情（真实调用 API）
+node test_dashboard_features.js # 工作台日程 / AI 助手真实对话 / 模板 / 协作群 / 管理端 Banner
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由
 node test_admin_routes.js   # 管理员路由
