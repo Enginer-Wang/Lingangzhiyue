@@ -1,7 +1,7 @@
 'use strict';
 const { getDB } = require('../db');
 const { pageShell, kpiCard, badge, pbar, emptyState, avatar, lineChart, donutChart } = require('../render');
-const { escapeHtml } = require('../util');
+const { escapeHtml, todayStr } = require('../util');
 
 // 家长端：家长的孩子关系存于 parent_children(parent_id, student_id)
 function childrenOf(user) {
@@ -323,7 +323,7 @@ function setCurrentChild(btn) {
 }
 
 // ---------------- 查看原卷 ----------------
-function parentPaper(user, id) {
+function parentPaper(user, id, q = {}) {
   const children = childrenOf(user);
   if (!children.length) {
     return pageShell({ user, role: 'parent', title: '查看原卷', active: 'paper', body: `<div class="card">${emptyState('尚未绑定孩子')}</div>` });
@@ -385,7 +385,20 @@ function parentPaper(user, id) {
     return pageShell({ user, role: 'parent', title: '原卷详情', active: 'paper', body });
   }
 
-  // 原卷列表
+  // 原卷列表（支持日期 / 学科 / 类型筛选；默认只看今天）
+  const today = todayStr();
+  const dateSel = (q && q.date) ? String(q.date) : '';
+  const isAll = dateSel === 'all';
+  const sel = isAll ? '' : (dateSel || today);
+  const subjectId = Number((q && q.subject) || 0) || 0;
+  const source = (q && q.source) ? String(q.source) : '';
+
+  const where = [];
+  const args = [child.id, child.class_id];
+  if (!isAll) { where.push('substr(sub.submitted_at, 1, 10) = ?'); args.push(sel); }
+  if (subjectId) { where.push('s.id = ?'); args.push(subjectId); }
+  if (source) { where.push('sub.source = ?'); args.push(source); }
+
   const papers = db.prepare(`
     SELECT h.id, h.title, h.total_score, s.name AS subject_name, sub.score, sub.submitted_at,
            sub.id AS sub_id, sub.source, sub.image_path
@@ -393,7 +406,35 @@ function parentPaper(user, id) {
     JOIN submissions sub ON sub.homework_id = h.id AND sub.student_id = ?
     JOIN subjects s ON s.id = h.subject_id
     WHERE h.class_id = ? AND sub.status = 'graded'
-    ORDER BY sub.submitted_at DESC`).all(child.id, child.class_id);
+      ${where.length ? 'AND ' + where.join(' AND ') : ''}
+    ORDER BY sub.submitted_at DESC`).all(...args);
+
+  const subjects = db.prepare('SELECT id, name FROM subjects ORDER BY id').all();
+  const subjOpts = subjects.map((s) => `<option value="${s.id}" ${s.id === subjectId ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+  const srcLabel = { online: '在线作答', scan: '扫描批改', photo: '拍照提交' };
+  const srcOpts = Object.entries(srcLabel).map(([k, v]) => `<option value="${k}" ${source === k ? 'selected' : ''}>${v}</option>`).join('');
+  const subjName = (subjects.find((s) => s.id === subjectId) || {}).name || '';
+  const keepQS = (subjectId ? '&subject=' + subjectId : '') + (source ? '&source=' + encodeURIComponent(source) : '');
+
+  const filterCard = `<form method="get" action="/parent/paper" class="card" style="padding:12px 16px;margin-bottom:12px;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span style="font-weight:600;font-size:0.88rem;"><i class="fas fa-filter" style="color:#2563eb;"></i> 筛选</span>
+      <label style="font-size:0.82rem;color:var(--text-sub);">日期</label>
+      <input type="date" name="date" value="${isAll ? today : sel}" onchange="this.form.submit()" style="border:1.5px solid #e2e8f0;border-radius:10px;padding:7px 10px;font-family:inherit;font-size:0.86rem;">
+      <label style="font-size:0.82rem;color:var(--text-sub);">学科</label>
+      <select name="subject" onchange="this.form.submit()" style="border:1.5px solid #e2e8f0;border-radius:10px;padding:7px 10px;font-family:inherit;font-size:0.86rem;">
+        <option value="">全部学科</option>${subjOpts}
+      </select>
+      <label style="font-size:0.82rem;color:var(--text-sub);">类型</label>
+      <select name="source" onchange="this.form.submit()" style="border:1.5px solid #e2e8f0;border-radius:10px;padding:7px 10px;font-family:inherit;font-size:0.86rem;">
+        <option value="">全部类型</option>${srcOpts}
+      </select>
+      <button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-magnifying-glass"></i>筛选</button>
+      <a class="btn btn-ghost btn-sm" href="/parent/paper?date=${today}${keepQS}" style="${!isAll && sel === today ? 'border-color:#2563eb;color:#2563eb;' : ''}">今天</a>
+      <a class="btn btn-ghost btn-sm" href="/parent/paper?date=all${keepQS}" style="${isAll ? 'border-color:#2563eb;color:#2563eb;' : ''}">全部历史</a>
+      <span style="color:var(--text-mute);font-size:0.8rem;">当前：${isAll ? '全部日期' : sel}${subjName ? ' · ' + escapeHtml(subjName) : ''}${source ? ' · ' + escapeHtml(srcLabel[source] || source) : ''} · 共 ${papers.length} 份</span>
+    </div>
+  </form>`;
 
   const rows = papers.length ? papers.map((p) => {
     const pct = p.total_score ? Math.round(p.score / p.total_score * 100) : 0;
@@ -408,15 +449,16 @@ function parentPaper(user, id) {
         <a class="btn btn-ghost btn-sm" href="/parent/homework/detail?id=${p.id}"><i class="fas fa-eye"></i>查看详情</a>
       </td>
     </tr>`;
-  }).join('') : `<tr><td colspan="6">${emptyState('暂无已批改的原卷')}</td></tr>`;
+  }).join('') : `<tr><td colspan="6">${emptyState(isAll && !subjectId && !source ? '暂无已批改的原卷' : '当前筛选条件下暂无原卷，可切换日期 / 学科 / 类型或点「全部历史」')}</td></tr>`;
 
   const body = `
   <div class="page-head">
     <div>
       <div class="ph-title">查看原卷</div>
-      <div class="ph-desc">${escapeHtml(child.name)}同学已批改作业的原卷与逐题得分。</div>
+      <div class="ph-desc">${escapeHtml(child.name)}同学已批改作业的原卷与逐题得分。默认展示今天的原卷，可按日期 / 学科 / 类型筛选查看历史。</div>
     </div>
   </div>
+  ${filterCard}
   <div class="card">
     <div class="card-title"><i class="fas fa-file-lines"></i>原卷列表</div>
     <div class="table-wrap"><table class="tbl">

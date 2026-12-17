@@ -51,7 +51,7 @@
 | 成绩查询 | `/parent/grades` · 成绩列表与趋势 |
 | **错题本** | `/parent/wrong` · 按科目筛选、随机练习、显示答案与解析 |
 | 学习报告 | `/parent/report` · 成绩趋势、综合得分、各科表现、学习建议（可打印） |
-| 查看原卷 | `/parent/paper` · 已批改原卷列表 + 逐题详情 |
+| 查看原卷 | `/parent/paper` · 已批改原卷列表 + 逐题详情；**默认只看今天**，支持按 日期 / 学科 / 类型(在线·扫描·拍照) 筛选，可切「今天 / 全部历史」（`?date=all&subject=&source=`） |
 | 视频课程 | `/parent/video` · 课程播放 |
 | 批改分析报告 | `/parent/scan/detail?id=` · 原卷图 + 逐题详解 + 正确答案 |
 | 个人中心 | `/parent/profile` · 绑定子女 / 改密 |

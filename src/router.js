@@ -244,7 +244,11 @@ async function handleParent(req, res, pathname, url, user) {
   }
   if (pathname === '/parent/paper' && v && typeof v.parentPaper === 'function') {
     const id = url.searchParams.get('id') || null;
-    const out = v.parentPaper(user, id);
+    const out = v.parentPaper(user, id, {
+      date: url.searchParams.get('date') || '',
+      subject: url.searchParams.get('subject') || '',
+      source: url.searchParams.get('source') || '',
+    });
     if (out) { html(res, out); return; }
     html(res, notFound('原卷不存在'), 404);
     return;
