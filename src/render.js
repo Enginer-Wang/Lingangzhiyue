@@ -215,7 +215,6 @@ function topbarHtml(title, subtitle, user) {
     <div><div class="page-title">${escapeHtml(title || '')}</div><div class="page-subtitle">${escapeHtml(subtitle || '')}</div></div>
   </div>
   <div class="topbar-right">
-    <button class="icon-btn" id="themeToggle" title="切换主题"><i class="fas fa-moon"></i></button>
     <button class="icon-btn" id="fullscreenBtn" title="全屏"><i class="fas fa-expand"></i></button>
     <div class="notif-wrap">
       <button class="icon-btn" id="notifBtn" title="通知"><i class="fas fa-bell"></i><span class="dot" id="notifDot" style="display:none;"></span></button>
@@ -340,7 +339,6 @@ function pageShell({ user, role, title, subtitle, active, body, extraCss = '', e
   <link rel="stylesheet" href="/assets/icons/fontawesome/css/all.min.css">
   <link rel="stylesheet" href="/assets/css/teacher/styles.css">
   <link rel="stylesheet" href="/assets/css/teacher/appearance.css">
-  <link rel="stylesheet" href="/assets/css/teacher/night.css">
   <link rel="stylesheet" href="/assets/css/app.css?v=8">
   <link rel="stylesheet" href="/assets/css/theme.css?v=8">
   ${extraCss}
@@ -356,7 +354,6 @@ function pageShell({ user, role, title, subtitle, active, body, extraCss = '', e
   <script src="/assets/libs/jquery-3.6.0.min.js"></script>
   <script src="/assets/libs/bootstrap.bundle.min.js"></script>
   <script src="/assets/js/app.js?v=3"></script>
-  <script src="/assets/js/appearance.js"></script>
   ${extraJs}
 </body>
 </html>`;

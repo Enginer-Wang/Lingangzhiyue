@@ -60,14 +60,6 @@ function showModal(title, html) {
     var sb = document.querySelector('.sidebar');
     if (!sb) return;
 
-    // 主题切换
-    var themeBtn = document.getElementById('themeToggle');
-    if (themeBtn) themeBtn.addEventListener('click', function () {
-      var dark = document.documentElement.getAttribute('data-sxz-theme') === 'dark';
-      document.documentElement.setAttribute('data-sxz-theme', dark ? 'light' : 'dark');
-      themeBtn.innerHTML = dark ? '<i class="fas fa-moon"></i>' : '<i class="fas fa-sun"></i>';
-      try { localStorage.setItem('sxz_theme', dark ? 'light' : 'dark'); } catch (e) {}
-    });
     // 全屏
     var fsBtn = document.getElementById('fullscreenBtn');
     if (fsBtn) fsBtn.addEventListener('click', function () {

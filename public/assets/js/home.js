@@ -420,37 +420,13 @@
         if (langBtn) langBtn.textContent = (lang === 'en') ? '中' : 'EN';
     }
 
-    function applyTheme(theme) {
-        if (theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
-        else document.documentElement.removeAttribute('data-theme');
-        const tBtn = document.getElementById('themeToggleBtn');
-        if (tBtn) {
-            const icon = tBtn.querySelector('i');
-            if (icon) icon.className = (theme === 'dark') ? 'fas fa-sun' : 'fas fa-moon';
-        }
-        if (typeof window.__refreshParticleColor === 'function') setTimeout(window.__refreshParticleColor, 50);
-    }
-
     (function() {
         try {
             const savedLang = localStorage.getItem('smarviso_lang');
             if (savedLang === 'en') applyLang('en'); else applyLang('zh');
         } catch(e) { applyLang('zh'); }
-        try {
-            const savedTheme = localStorage.getItem('smarviso_theme');
-            applyTheme(savedTheme === 'dark' ? 'dark' : 'light');
-        } catch(e) { applyTheme('light'); }
     })();
 
-    const themeBtn = document.getElementById('themeToggleBtn');
-    if (themeBtn) {
-        themeBtn.addEventListener('click', function() {
-            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-            const next = isDark ? 'light' : 'dark';
-            applyTheme(next);
-            try { localStorage.setItem('smarviso_theme', next); } catch(e) {}
-        });
-    }
     const langBtn = document.getElementById('langToggleBtn');
     if (langBtn) {
         langBtn.addEventListener('click', function() {

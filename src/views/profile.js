@@ -61,7 +61,6 @@ function profilePage(user) {
 
     <div class="card">
       <div class="card-title"><i class="fas fa-gear"></i>偏好设置</div>
-      <div class="field"><label>界面主题</label><select id="themeSel" onchange="applyTheme(this.value)"><option value="light">浅色</option><option value="dark">深色</option></select></div>
       <div class="field"><label>侧栏默认收起</label>
         <label style="display:flex;align-items:center;gap:8px;font-weight:500;cursor:pointer;"><input type="checkbox" id="sbCollapsed" onchange="toggleSb()"> 进入时自动收起侧栏</label>
       </div>
@@ -74,7 +73,6 @@ function profilePage(user) {
   <div class="kpi-grid" style="margin-top:16px;">${statHtml}</div>`;
 
   const extraJs = `<script>
-window.applyTheme = function(v){ document.documentElement.setAttribute('data-sxz-theme', v === 'dark' ? 'dark' : 'light'); try { localStorage.setItem('sxz_theme', v); } catch(e){} toast(v === 'dark' ? '已切换深色主题' : '已切换浅色主题'); };
 window.toggleSb = function(){ var c = document.getElementById('sbCollapsed').checked; document.body.classList.toggle('nav-sidebar-collapsed', c); var sb = document.querySelector('.sidebar'); if (sb) sb.classList.toggle('nav-collapsed', c); try { localStorage.setItem('sidebar_collapsed', c ? '1' : '0'); } catch(e){} };
 window.changePwd = function(){ var p = document.getElementById('newPwd').value.trim(); if(p.length < 6){ toast('密码至少 6 位'); return; } fetch('/api/password', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ old_password:'', new_password:p }) }).then(function(r){return r.json();}).then(function(d){ if(d.success){ toast('密码已更新'); document.getElementById('newPwd').value=''; } else { toast(d.error || '修改失败'); } }); };
 </script>`;

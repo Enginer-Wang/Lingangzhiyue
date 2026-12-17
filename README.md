@@ -1,4 +1,4 @@
-# 临港慧批 · AI 智慧批改系统
+﻿# 临港慧批 · AI 智慧批改系统
 
 面向中小学的一体化智慧批改系统：**拍照识别答题卡 → AI 自动批改 → 逐题详解 → 班级学情分析 → 家校互通**。
 把老师从重复性批改中解放出来，把时间还给教学本身。
@@ -97,7 +97,7 @@ API：`/api/admin/ai-settings`（状态）、`/save`（保存并测试）、`/te
 
 
 ### 通用
-登录 / 登出 / 注册 · 滑块验证码 · 短信登录 · 扫码登录 · 个人中心（主题、侧栏、改密）· 全局个人中心与登出入口（顶栏头像菜单）
+登录 / 登出 / 注册 · 滑块验证码 · 短信登录 · 扫码登录 · 个人中心（侧栏、改密）· 全局个人中心与登出入口（顶栏头像菜单）
 
 ---
 
@@ -337,7 +337,7 @@ smartviso/
 │   │   │   ├── login.css      # 登录页样式
 │   │   │   └── teacher/       # 真实站点设计系统（styles-1~4 / night / appearance）
 │   │   ├── js/
-│   │   │   ├── app.js         # 顶栏菜单、主题切换、全屏、toast、modal
+│   │   │   ├── app.js         # 顶栏菜单、全屏、toast、modal
 │   │   │   ├── login.js       # 登录页交互（滑块/短信/扫码）
 │   │   │   └── appearance.js  # 外观设置
 │   │   ├── libs/              # jQuery / Bootstrap
@@ -540,15 +540,15 @@ recognizeSheet(questions, studentId, ability)
 | 阴影 | `--shadow-1` ~ `--shadow-4`（3D 多层） |
 
 - **侧栏**：浅色毛玻璃 `rgba(255,255,255,0.88)` + `blur(28px)`
-- **顶栏**：白色毛玻璃 + 主题切换 / 全屏 / 通知 / 用户菜单
+- **顶栏**：白色毛玻璃 + 全屏 / 通知 / 用户菜单
 - **卡片**：白色 + 3D 阴影 + hover 上浮
 - **首页**：深蓝科技风（网格 + 光晕 + 3D 倾斜 + 滚动 reveal + 滚轮视差）
-- **暗色模式**：`html[data-sxz-theme="dark"]`，保持深蓝色调不落回纯黑
+- **主题**：固定浅色（已移除明暗主题切换）
 
 样式加载顺序（后者覆盖前者）：
 
 ```
-styles.css → appearance.css → night.css → app.css → theme.css
+styles.css → appearance.css → app.css → theme.css
 ```
 
 > 排查「样式不生效」时，注意真实站点 `styles-4.css` 中存在高优先级的 `.sidebar.sidebar:not(.sidebar-light)` 暗色规则，需要更高特异性才能覆盖。
