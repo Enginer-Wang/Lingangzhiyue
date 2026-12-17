@@ -4,15 +4,26 @@ const { getDB } = require('../db');
 const { pageShell, kpiCard, badge, pbar, emptyState, avatar } = require('../render');
 const { escapeHtml, fmtDate } = require('../util');
 const ds = require('../deepseek');
-const { analyzeScan } = require('../ai_scan');
+const { analyzeScan, liveScan, sweepStale } = require('../ai_scan');
 
 const esc = escapeHtml;
+
+// AI 作业分析任务状态
+const SCAN_STATUS = {
+  done: ['已完成', 'green'],
+  running: ['分析中', 'amber'],
+  pending: ['待分析', 'amber'],
+  interrupted: ['已中断', 'gray'],
+  failed: ['分析失败', 'red'],
+};
 
 // ---------- 上传页 ----------
 function teacherAiCheck(user) {
   const db = getDB();
   const classes = db.prepare('SELECT * FROM classes ORDER BY id').all();
   const subjects = db.prepare('SELECT * FROM subjects ORDER BY id').all();
+  sweepStale(user.id); // 页面刷新 / 重进时：没有分析请求在跑的任务标记为「已中断」，可重新开始
+  const live = liveScan(user.id);
   const scans = db.prepare('SELECT * FROM ai_scans WHERE teacher_id = ? ORDER BY id DESC LIMIT 20').all(user.id);
   const cfg = ds.getConfig();
 
@@ -21,16 +32,23 @@ function teacherAiCheck(user) {
 
   const rows = scans.length ? scans.map((s) => {
     const it = db.prepare('SELECT COUNT(*) c, ROUND(AVG(score)) a FROM ai_scan_items WHERE scan_id = ?').get(s.id);
+    const [stLabel, stColor] = SCAN_STATUS[s.status] || [s.status || '—', 'gray'];
+    const subjName = (subjects.find((x) => x.id === s.subject_id) || {}).name || '';
+    const total = s.total_files || 0;
+    const done = s.processed_count || 0;
+    const pct = total ? Math.min(100, Math.round(done / total * 100)) : (s.status === 'done' ? 100 : 0);
+    const prog = total ? `${done}/${total} 张${s.status === 'running' ? '（' + pct + '%）' : ''}` : (it.c ? it.c + ' 张' : '—');
     return `<tr>
-      <td><a href="/teacher/ai-check/report?id=${s.id}" style="font-weight:600;color:var(--primary);">${esc(s.title)}</a></td>
+      <td><a href="/teacher/ai-check/report?id=${s.id}" style="font-weight:600;color:var(--primary);">${esc(s.title)}</a>${subjName ? `<span class="badge badge-indigo" style="margin-left:6px;">${esc(subjName)}</span>` : ''}</td>
       <td>${it.c} 份</td>
       <td>${it.a == null ? '—' : Math.round(it.a)} 分</td>
-      <td>${badge(s.status === 'done' ? '已完成' : '进行中', s.status === 'done' ? 'green' : 'amber')}</td>
+      <td>${badge(stLabel, stColor)}</td>
+      <td style="min-width:90px;font-size:0.8rem;color:var(--text-sub);">${esc(prog)}${s.status === 'running' ? '<div class="pbar" style="margin-top:4px;"><div class="pbar-fill" style="width:' + pct + '%"></div></div>' : ''}</td>
       <td style="color:var(--text-mute);font-size:0.82rem;">${esc(String(s.model || 'deepseek-flash'))}</td>
       <td style="color:var(--text-mute);font-size:0.82rem;">${esc(fmtDate(s.created_at || '').slice(5))}</td>
       <td><a class="btn btn-ghost btn-sm" href="/teacher/ai-check/report?id=${s.id}"><i class="fas fa-chart-bar"></i>分析报告</a></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="7">${emptyState('还没有 AI 作业分析记录，上传一份作业照片试试吧')}</td></tr>`;
+  }).join('') : `<tr><td colspan="8">${emptyState('还没有 AI 作业分析记录，上传一份作业照片试试吧')}</td></tr>`;
 
   const legacyScans = db.prepare('SELECT * FROM scan_tasks WHERE teacher_id = ? ORDER BY id DESC LIMIT 10').all(user.id);
   const legacyRows = legacyScans.length ? legacyScans.map((t) => `<tr>
@@ -44,7 +62,7 @@ function teacherAiCheck(user) {
   <div class="page-head">
     <div>
       <div class="ph-title">AI 作业分析</div>
-      <div class="ph-desc">上传学生的手写作业照片，DeepSeek 视觉模型自动识别、逐题批改并生成学情分析。</div>
+      <div class="ph-desc">上传学生的手写作业照片（语文 / 数学 / 英语 / 物理 / 化学 / 生物 / 历史 / 地理 / 道法 / 科学 等所有学科），DeepSeek 视觉模型会按「学科 + 分析任务名称」自动识别、逐题批改并生成学情分析。</div>
     </div>
   </div>
 
@@ -53,7 +71,7 @@ function teacherAiCheck(user) {
   <div class="card">
     <div class="card-title"><i class="fas fa-cloud-arrow-up"></i>上传作业照片 · 真实 AI 分析</div>
     <div class="grid-2">
-      <div class="field"><label>分析任务名称</label><input type="text" id="aiTitle" placeholder="如：二年级口算小测" value="二年级口算小测"></div>
+      <div class="field"><label>分析任务名称<span style="color:#ef4444;">*</span></label><input type="text" id="aiTitle" placeholder="如：第三单元古诗默写 / Unit 3 单词默写 / 二年级口算小测"></div>
       <div class="field"><label>班级</label><select id="aiClass">${classOpts}</select></div>
       <div class="field"><label>学科</label><select id="aiSubject">${subjOpts}</select></div>
       <div class="field"><label>当前模型</label><input type="text" value="${esc(cfg.model)}" readonly style="background:#f8fafc;"></div>
@@ -73,6 +91,7 @@ function teacherAiCheck(user) {
 
     <div id="aiProgress" style="margin-top:12px;display:none;">
       <div class="pbar"><div class="pbar-fill" id="aiBar" style="width:0%"></div></div>
+      <div id="aiProgressText" style="margin-top:6px;font-size:0.82rem;color:var(--text-sub);"></div>
     </div>
     <div id="aiResults" style="margin-top:14px;"></div>
   </div>
@@ -80,7 +99,7 @@ function teacherAiCheck(user) {
   <div class="card" style="margin-top:16px;">
     <div class="card-title"><i class="fas fa-clock-rotate-left"></i>AI 分析记录</div>
     <div class="table-wrap"><table class="tbl">
-      <thead><tr><th>任务</th><th>份数</th><th>平均分</th><th>状态</th><th>模型</th><th>日期</th><th></th></tr></thead>
+      <thead><tr><th>任务</th><th>份数</th><th>平均分</th><th>状态</th><th>进度</th><th>模型</th><th>日期</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
   </div>
@@ -90,9 +109,12 @@ function teacherAiCheck(user) {
     <div class="table-wrap"><table class="tbl"><thead><tr><th>任务</th><th>份数</th><th>日期</th><th></th></tr></thead><tbody>${legacyRows}</tbody></table></div>
   </div>` : ''}`;
 
+  const liveData = live ? { id: live.id, processed: live.processed_count || 0, total: live.total_files || 0 } : null;
   const extraJs = `<script>
+  window.__LIVE_SCAN = ${liveData ? JSON.stringify(liveData).replace(/</g, '\\u003c') : 'null'};
   (function(){
     var files = [];
+    var busy = false;
     var input = document.getElementById('aiFiles');
     var drop = document.getElementById('aiDrop');
     var list = document.getElementById('aiResults');
@@ -118,24 +140,60 @@ function teacherAiCheck(user) {
 
     function readAsDataUrl(file){ return new Promise(function(res, rej){ var fr = new FileReader(); fr.onload = function(){ res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(file); }); }
 
+    // 轮询分析进度（页面刷新后恢复显示 / 等待上一任务完成）
+    function pollProgress(scanId){
+      fetch('/api/ai/scan/progress', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId }) })
+        .then(function(r){ return r.json(); }).then(function(d){
+          if (!d.success) return;
+          var prog = document.getElementById('aiProgress'); prog.style.display = 'block';
+          var bar = document.getElementById('aiBar');
+          bar.style.width = (d.percent || 0) + '%';
+          var pt = document.getElementById('aiProgressText');
+          if (pt) pt.textContent = '分析进度：' + d.processed + ' / ' + d.total + ' 张（' + (d.percent || 0) + '%）';
+          var status = document.getElementById('aiStatus');
+          var btn = document.getElementById('aiStartBtn');
+          if (d.status === 'running' || d.status === 'pending') {
+            if (status) status.textContent = '上一个分析任务正在分析中（' + d.processed + ' / ' + d.total + ' 张），请等它分析完成…';
+            if (btn) btn.disabled = true;
+            setTimeout(function(){ pollProgress(scanId); }, 2000);
+          } else if (d.status === 'done') {
+            if (status) status.textContent = '分析完成，正在刷新…';
+            location.reload();
+          } else {
+            if (status) status.textContent = '上一个分析任务已中断（' + d.processed + ' / ' + d.total + ' 张），可以重新开始分析';
+            if (btn) btn.disabled = false;
+            busy = false;
+          }
+        }).catch(function(){ setTimeout(function(){ pollProgress(scanId); }, 3000); });
+    }
+
+    if (window.__LIVE_SCAN) { busy = true; document.getElementById('aiStartBtn').disabled = true; pollProgress(window.__LIVE_SCAN.id); }
+
     document.getElementById('aiStartBtn').addEventListener('click', async function(){
+      if (busy) return;
       if (!files.length){ alert('请先选择作业照片'); return; }
-      var btn = this; btn.disabled = true;
+      var title = document.getElementById('aiTitle').value.trim();
+      if (!title) { alert('请填写分析任务名称（如：第三单元古诗默写 / Unit 3 单词默写）'); return; }
+      var btn = this; btn.disabled = true; busy = true;
       var status = document.getElementById('aiStatus');
       var prog = document.getElementById('aiProgress'); prog.style.display = 'block';
       var bar = document.getElementById('aiBar');
+      var pt = document.getElementById('aiProgressText');
+      bar.style.width = '0%'; if (pt) pt.textContent = '分析进度：0 / ' + files.length + ' 张（0%）';
 
-      var title = document.getElementById('aiTitle').value.trim() || 'AI 作业分析';
       var classId = parseInt(document.getElementById('aiClass').value, 10) || 0;
       var subjectId = parseInt(document.getElementById('aiSubject').value, 10) || 2;
 
       var scanId = 0;
       try {
-        var cr = await fetch('/api/ai/scan/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ title: title, class_id: classId, subject_id: subjectId }) });
+        var cr = await fetch('/api/ai/scan/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ title: title, class_id: classId, subject_id: subjectId, total_files: files.length }) });
         var cd = await cr.json();
-        if (!cd.success){ throw new Error(cd.error || '创建任务失败'); }
+        if (!cd.success){
+          if (cd.busy && cd.scan_id) { status.textContent = cd.error || '上一个分析任务还没完成'; pollProgress(cd.scan_id); return; }
+          throw new Error(cd.error || '创建任务失败');
+        }
         scanId = cd.scan_id;
-      } catch(e){ alert('创建任务失败：' + e.message); btn.disabled = false; return; }
+      } catch(e){ alert('创建任务失败：' + e.message); btn.disabled = false; busy = false; return; }
 
       var okCount = 0, failCount = 0, totalScore = 0;
       for (var i = 0; i < files.length; i++){
@@ -153,7 +211,9 @@ function teacherAiCheck(user) {
           failCount++;
           if (row){ row.textContent = '失败：' + e.message; row.style.color = '#dc2626'; }
         }
-        bar.style.width = Math.round(((i+1)/files.length)*100) + '%';
+        var pct = Math.round(((i+1)/files.length)*100);
+        bar.style.width = pct + '%';
+        if (pt) pt.textContent = '分析进度：' + (i+1) + ' / ' + files.length + ' 张（' + pct + '%）';
       }
 
       status.textContent = '完成：成功 ' + okCount + ' 张' + (failCount ? '，失败 ' + failCount + ' 张' : '') + (okCount ? '，平均 ' + Math.round(totalScore/okCount) + ' 分' : '');
@@ -161,7 +221,7 @@ function teacherAiCheck(user) {
       link.style.marginTop = '14px';
       link.innerHTML = '<a class="btn btn-primary" href="/teacher/ai-check/report?id=' + scanId + '"><i class="fas fa-chart-bar"></i>查看分析报告</a>';
       list.appendChild(link);
-      btn.disabled = false;
+      btn.disabled = false; busy = false;
     });
   })();
   </script>`;
@@ -256,7 +316,7 @@ function teacherAiItem(user, id) {
   const qHtml = qs.map((q, i) => `
     <div style="padding:14px 0;border-bottom:1px solid var(--border-subtle);">
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div style="font-weight:600;font-size:1rem;">${i + 1}. ${esc(q.expression)} = ?</div>
+        <div style="font-weight:600;font-size:1rem;">${i + 1}. ${q.question_type ? `<span class="badge badge-indigo" style="margin-right:6px;">${esc(q.question_type)}</span>` : ''}${esc(q.expression)}</div>
         <div>${q.is_correct ? badge('正确', 'green') : badge('错误', 'red')}</div>
       </div>
       <div style="display:flex;gap:12px;margin-top:10px;flex-wrap:wrap;">

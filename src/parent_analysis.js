@@ -29,7 +29,13 @@ async function handleAnalyze(req, res, body, user) {
 
   let r;
   try {
-    r = await ds.analyzeFreeformHomework({ dataUrl });
+    const subjectSel = String(body.subject || '').trim();
+    r = await ds.analyzeFreeformHomework({
+      dataUrl,
+      subject: subjectSel && subjectSel !== 'auto' ? subjectSel : '',
+      title: String(body.title || '').trim(),
+      hint: String(body.hint || '').trim(),
+    });
   } catch (e) {
     json(res, 200, { success: false, error: 'AI 分析失败: ' + e.message, image_path: saved.url });
     return;

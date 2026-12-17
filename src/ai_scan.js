@@ -1,5 +1,5 @@
 'use strict';
-// ---------- 真实 AI 作业分析：上传照片 → DeepSeek 视觉识别 → 批改 → 学情分析 ----------
+// ---------- 真实 AI 作业分析：上传照片 → DeepSeek 视觉识别 → 批改 → 学情分析（所有学科） ----------
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -8,6 +8,10 @@ const { json, todayStr } = require('./util');
 const ds = require('./deepseek');
 
 const UPLOAD_ROOT = path.join(__dirname, '..', 'public', 'images', 'ai-uploads');
+
+// 正在分析中的任务：teacherId → { scanId, at, inFlight }
+// 用于「上一个任务没有分析完成，按钮不可再次点击」以及进度判断
+const activeWork = new Map();
 
 function nowStr() {
   const d = new Date();
@@ -36,19 +40,72 @@ function saveImage(dataUrl) {
   return { url: '/images/ai-uploads/' + day + '/' + name, bytes: p.buffer.length };
 }
 
+// 当前是否有「正在分析」的任务（inFlight 请求中，或最近 8 秒内还有活动）
+function liveScan(teacherId) {
+  const a = activeWork.get(teacherId);
+  if (!a) return null;
+  if (a.inFlight > 0 || Date.now() - a.at < 8000) {
+    const s = getDB().prepare('SELECT * FROM ai_scans WHERE id = ?').get(a.scanId);
+    if (s && (s.status === 'running' || s.status === 'pending')) return s;
+  }
+  return null;
+}
+
+// 把「状态是 running 但其实已没有分析请求在跑」的任务标记为 interrupted（页面刷新后可重新开始）
+function sweepStale(teacherId) {
+  const db = getDB();
+  const rows = db.prepare("SELECT id FROM ai_scans WHERE teacher_id = ? AND status IN ('running', 'pending')").all(teacherId);
+  let n = 0;
+  for (const r of rows) {
+    const a = activeWork.get(teacherId);
+    const live = a && a.scanId === r.id && (a.inFlight > 0 || Date.now() - a.at < 8000);
+    if (!live) {
+      db.prepare("UPDATE ai_scans SET status = 'interrupted', updated_at = ? WHERE id = ?").run(nowStr(), r.id);
+      n++;
+    }
+  }
+  return n;
+}
+
+// 给任务补上学科 / 任务名 / 班级上下文，让模型按学科与任务主题批改
+function scanContext(db, scanId) {
+  const s = db.prepare('SELECT * FROM ai_scans WHERE id = ?').get(scanId);
+  if (!s) return { subject: '', title: '', context: '' };
+  const subj = s.subject_id ? db.prepare('SELECT name FROM subjects WHERE id = ?').get(s.subject_id) : null;
+  const cls = s.class_id ? db.prepare('SELECT name FROM classes WHERE id = ?').get(s.class_id) : null;
+  const subject = subj ? subj.name : '';
+  const parts = [];
+  if (subject) parts.push('学科：' + subject);
+  if (s.title) parts.push('分析任务名称：' + s.title);
+  if (cls) parts.push('班级：' + cls.name);
+  return { subject, title: s.title || '', context: parts.join('；') };
+}
+
 // 新建一次 AI 作业分析任务
 function handleScanCreate(req, res, body, user) {
   const db = getDB();
+  // 上一个任务还没分析完成 → 不允许再点（返回同一个 scan_id 与提示）
+  const live = liveScan(user.id);
+  if (live) {
+    json(res, 200, {
+      success: false, busy: true, scan_id: live.id,
+      error: '上一个分析任务还没完成（' + (live.processed_count || 0) + '/' + (live.total_files || 0) + ' 张），请等它分析完成后再试',
+    });
+    return;
+  }
+  sweepStale(user.id);
   const title = String(body.title || '').trim() || ('AI 作业分析 ' + todayStr());
   const subjectId = Number(body.subject_id) || user.subject_id || 2;
   const classId = Number(body.class_id) || 0;
-  const id = db.prepare(`INSERT INTO ai_scans (teacher_id, title, subject_id, class_id, status, image_count, model, created_at)
-    VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)`)
-    .run(user.id, title, subjectId, classId, ds.getConfig().model, nowStr()).lastInsertRowid;
-  json(res, 200, { success: true, scan_id: id, model: ds.getConfig().model });
+  const totalFiles = Math.max(1, Number(body.total_files) || 1);
+  const id = db.prepare(`INSERT INTO ai_scans (teacher_id, title, subject_id, class_id, status, image_count, model, created_at, total_files, processed_count, updated_at)
+    VALUES (?, ?, ?, ?, 'running', 0, ?, ?, ?, 0, ?)`)
+    .run(user.id, title, subjectId, classId, ds.getConfig().model, nowStr(), totalFiles, nowStr()).lastInsertRowid;
+  activeWork.set(user.id, { scanId: id, at: Date.now(), inFlight: 0 });
+  json(res, 200, { success: true, scan_id: id, model: ds.getConfig().model, total_files: totalFiles });
 }
 
-// 分析一张照片（真实调用 DeepSeek 视觉模型）
+// 分析一张照片（真实调用 DeepSeek 视觉模型；任何学科）
 async function handleAnalyzeImage(req, res, body, user) {
   const db = getDB();
   const dataUrl = body.dataUrl || body.image || body.image_data;
@@ -58,58 +115,114 @@ async function handleAnalyzeImage(req, res, body, user) {
   if (parsed.buffer.length < 1024) { json(res, 200, { success: false, error: '图片太小，无法识别' }); return; }
 
   let scanId = Number(body.scan_id) || 0;
+  let scanRow = null;
   if (scanId) {
-    const s = db.prepare('SELECT * FROM ai_scans WHERE id = ? AND teacher_id = ?').get(scanId, user.id);
-    if (!s) { json(res, 200, { success: false, error: '任务不存在' }); return; }
+    scanRow = db.prepare('SELECT * FROM ai_scans WHERE id = ? AND teacher_id = ?').get(scanId, user.id);
+    if (!scanRow) { json(res, 200, { success: false, error: '任务不存在' }); return; }
+    if (scanRow.status === 'done') { json(res, 200, { success: false, error: '该分析任务已完成' }); return; }
   } else {
     const title = String(body.title || '').trim() || ('AI 作业分析 ' + todayStr());
-    scanId = db.prepare(`INSERT INTO ai_scans (teacher_id, title, subject_id, class_id, status, image_count, model, created_at)
-      VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)`)
-      .run(user.id, title, Number(body.subject_id) || user.subject_id || 2, Number(body.class_id) || 0, ds.getConfig().model, nowStr()).lastInsertRowid;
+    scanId = db.prepare(`INSERT INTO ai_scans (teacher_id, title, subject_id, class_id, status, image_count, model, created_at, total_files, processed_count, updated_at)
+      VALUES (?, ?, ?, ?, 'running', 0, ?, ?, 1, 0, ?)`)
+      .run(user.id, title, Number(body.subject_id) || user.subject_id || 2, Number(body.class_id) || 0, ds.getConfig().model, nowStr(), nowStr()).lastInsertRowid;
+    scanRow = db.prepare('SELECT * FROM ai_scans WHERE id = ?').get(scanId);
   }
 
-  let saved;
-  try { saved = saveImage(dataUrl); } catch (e) { json(res, 200, { success: false, error: '保存图片失败: ' + e.message }); return; }
+  // 登记：这个老师有任务正在分析（按钮在此期间不可再次点击）
+  let aw = activeWork.get(user.id);
+  if (!aw || aw.scanId !== scanId) { aw = { scanId, at: Date.now(), inFlight: 0 }; activeWork.set(user.id, aw); }
+  aw.inFlight = (aw.inFlight || 0) + 1;
+  aw.at = Date.now();
 
-  let result;
   try {
-    result = await ds.analyzeHomeworkPhoto({
-      dataUrl,
-      subjectContext: body.subject_context || '',
+    let saved;
+    try { saved = saveImage(dataUrl); } catch (e) { json(res, 200, { success: false, error: '保存图片失败: ' + e.message }); return; }
+
+    // 按「学科 + 分析任务名称 + 班级」来批改这张图片
+    const ctx = scanContext(db, scanId);
+    const extraCtx = String(body.subject_context || '').trim();
+
+    let result;
+    try {
+      result = await ds.analyzeHomeworkPhoto({
+        dataUrl,
+        subject: ctx.subject,
+        taskTitle: ctx.title,
+        subjectContext: [ctx.context, extraCtx].filter(Boolean).join('；'),
+      });
+    } catch (e) {
+      // 识别失败也把图片记录下来，便于重试
+      json(res, 200, { success: false, error: 'AI 识别失败: ' + e.message, image_path: saved.url });
+      return;
+    }
+
+    const problems = result.problems || [];
+    const correct = problems.filter((p) => p.is_correct).length;
+    const wrong = problems.length - correct;
+    const total = 100;
+    const score = problems.length ? Math.round((correct / problems.length) * total) : 0;
+    const studentName = String(body.student_name || result.student_name || '未识别姓名').trim() || '未识别姓名';
+    const raw = JSON.stringify(result);
+
+    const itemId = db.prepare(`INSERT INTO ai_scan_items
+      (scan_id, teacher_id, image_path, student_name, score, total, correct_count, wrong_count, summary, model, raw_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(scanId, user.id, saved.url, studentName, score, total, correct, wrong, result.summary || '', result.model || ds.getConfig().model, raw, nowStr()).lastInsertRowid;
+
+    const insQ = db.prepare(`INSERT INTO ai_scan_questions
+      (item_id, scan_id, no, question_type, expression, student_answer, correct_answer, is_correct, analysis)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const q of problems) {
+      insQ.run(itemId, scanId, q.no, q.question_type || '', q.expression, q.student_answer, q.correct_answer, q.is_correct ? 1 : 0, q.analysis || '');
+    }
+
+    db.prepare('UPDATE ai_scans SET image_count = (SELECT COUNT(*) FROM ai_scan_items WHERE scan_id = ?) WHERE id = ?').run(scanId, scanId);
+
+    json(res, 200, {
+      success: true, scan_id: scanId, item_id: itemId, image_path: saved.url,
+      student_name: studentName, score, total, correct_count: correct, wrong_count: wrong,
+      summary: result.summary || '', problems, model: result.model, ms: result.ms,
     });
   } catch (e) {
-    // 识别失败也把图片记录下来，便于重试
-    json(res, 200, { success: false, error: 'AI 识别失败: ' + e.message, image_path: saved.url });
-    return;
+    try { json(res, 200, { success: false, error: 'AI 分析异常: ' + e.message }); } catch { /* already sent */ }
+  } finally {
+    // 无论成功失败：处理数 +1，进度更新；全部处理完 → 状态 done 并释放「忙碌」锁
+    aw.inFlight = Math.max(0, (aw.inFlight || 1) - 1);
+    aw.at = Date.now();
+    try {
+      const cur = db.prepare('SELECT * FROM ai_scans WHERE id = ?').get(scanId);
+      if (cur && cur.status !== 'done' && cur.status !== 'interrupted') {
+        const processed = (cur.processed_count || 0) + 1;
+        const totalFiles = cur.total_files || 1;
+        const finished = processed >= totalFiles;
+        db.prepare('UPDATE ai_scans SET processed_count = ?, updated_at = ?, status = ? WHERE id = ?')
+          .run(processed, nowStr(), finished ? 'done' : 'running', scanId);
+        if (finished) activeWork.delete(user.id);
+      }
+    } catch { /* ignore */ }
   }
+}
 
-  const problems = result.problems || [];
-  const correct = problems.filter((p) => p.is_correct).length;
-  const wrong = problems.length - correct;
-  const total = 100;
-  const score = problems.length ? Math.round((correct / problems.length) * total) : 0;
-  const studentName = String(body.student_name || result.student_name || '未识别姓名').trim() || '未识别姓名';
-  const raw = JSON.stringify(result);
-
-  const itemId = db.prepare(`INSERT INTO ai_scan_items
-    (scan_id, teacher_id, image_path, student_name, score, total, correct_count, wrong_count, summary, model, raw_json, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(scanId, user.id, saved.url, studentName, score, total, correct, wrong, result.summary || '', result.model || ds.getConfig().model, raw, nowStr()).lastInsertRowid;
-
-  const insQ = db.prepare(`INSERT INTO ai_scan_questions
-    (item_id, scan_id, no, expression, student_answer, correct_answer, is_correct, analysis)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-  for (const q of problems) {
-    insQ.run(itemId, scanId, q.no, q.expression, q.student_answer, q.correct_answer, q.is_correct ? 1 : 0, q.analysis || '');
+// 分析进度（用于页面刷新后恢复进度显示 / 判断是否仍在分析）
+function handleScanProgress(req, res, body, user) {
+  const db = getDB();
+  const id = Number(body.scan_id || body.id || 0);
+  const s = db.prepare('SELECT * FROM ai_scans WHERE id = ? AND teacher_id = ?').get(id, user.id);
+  if (!s) { json(res, 404, { success: false, error: '任务不存在' }); return; }
+  let status = s.status;
+  const a = activeWork.get(user.id);
+  const live = a && a.scanId === s.id && (a.inFlight > 0 || Date.now() - a.at < 8000);
+  if ((status === 'running' || status === 'pending') && !live) {
+    db.prepare("UPDATE ai_scans SET status = 'interrupted', updated_at = ? WHERE id = ?").run(nowStr(), s.id);
+    status = 'interrupted';
+    if (a && a.scanId === s.id) activeWork.delete(user.id);
   }
-
-  db.prepare('UPDATE ai_scans SET image_count = (SELECT COUNT(*) FROM ai_scan_items WHERE scan_id = ?), status = ? WHERE id = ?')
-    .run(scanId, 'done', scanId);
-
+  const total = s.total_files || 0;
+  const processed = s.processed_count || 0;
   json(res, 200, {
-    success: true, scan_id: scanId, item_id: itemId, image_path: saved.url,
-    student_name: studentName, score, total, correct_count: correct, wrong_count: wrong,
-    summary: result.summary || '', problems, model: result.model, ms: result.ms,
+    success: true, scan_id: s.id, status, live,
+    processed, total,
+    percent: total ? Math.min(100, Math.round(processed / total * 100)) : (status === 'done' ? 100 : 0),
   });
 }
 
@@ -125,12 +238,14 @@ function analyzeScan(scanId) {
   const groups = new Map();
   for (const q of qs) {
     const key = String(q.no || 0);
-    if (!groups.has(key)) groups.set(key, { no: q.no, total: 0, wrong: 0, exprs: new Map(), answers: [] });
+    if (!groups.has(key)) groups.set(key, { no: q.no, total: 0, wrong: 0, exprs: new Map(), answers: [], types: new Map() });
     const g = groups.get(key);
     g.total += 1;
     if (!q.is_correct) g.wrong += 1;
     const ex = String(q.expression || '').trim();
     g.exprs.set(ex, (g.exprs.get(ex) || 0) + 1);
+    const ty = String(q.question_type || '').trim();
+    if (ty) g.types.set(ty, (g.types.get(ty) || 0) + 1);
     g.answers.push(q.student_answer);
   }
   const questions = [...groups.values()].map((g) => {
@@ -178,7 +293,12 @@ function handleScanDelete(req, res, body, user) {
   db.prepare('DELETE FROM ai_scan_questions WHERE scan_id = ?').run(id);
   db.prepare('DELETE FROM ai_scan_items WHERE scan_id = ?').run(id);
   db.prepare('DELETE FROM ai_scans WHERE id = ?').run(id);
+  const a = activeWork.get(user.id);
+  if (a && a.scanId === id) activeWork.delete(user.id);
   json(res, 200, { success: true });
 }
 
-module.exports = { handleScanCreate, handleAnalyzeImage, handleScanSummary, handleScanDelete, analyzeScan, parseDataUrl, saveImage };
+module.exports = {
+  handleScanCreate, handleAnalyzeImage, handleScanSummary, handleScanDelete, analyzeScan, parseDataUrl, saveImage,
+  handleScanProgress, liveScan, sweepStale,
+};

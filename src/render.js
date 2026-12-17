@@ -334,7 +334,7 @@ function pageShell({ user, role, title, subtitle, active, body, extraCss = '', e
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title || '')} - 临港慧批 ${isSys ? '系统管理端' : (isAdmin ? '学校端' : '教师端')}</title>
+  <title>${escapeHtml(title || '')} - 临港慧批 ${isSys ? '系统管理端' : (isAdmin ? '学校端' : (role === 'parent' ? '家长端' : '教师端'))}</title>
   <link rel="icon" type="image/png" href="/images/logoP.png">
   <link rel="stylesheet" href="/assets/icons/fontawesome/css/all.min.css">
   <link rel="stylesheet" href="/assets/css/teacher/styles.css">

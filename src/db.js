@@ -399,6 +399,10 @@ function createSchema() {
   ensureCol('schools', 'balance', 'REAL DEFAULT 1000'); // 学校费用余额（系统管理员管理）
   ensureCol('schools', 'status', "TEXT DEFAULT 'active'"); // active / suspended
   ensureCol('schools', 'contact', 'TEXT'); // 联系人 / 联系方式
+  ensureCol('ai_scans', 'total_files', 'INTEGER DEFAULT 0'); // 本次分析上传的图片总数（进度）
+  ensureCol('ai_scans', 'processed_count', 'INTEGER DEFAULT 0'); // 已分析完成的图片数
+  ensureCol('ai_scans', 'updated_at', 'TEXT'); // 最近一次进度更新时间
+  ensureCol('ai_scan_questions', 'question_type', 'TEXT'); // 题型（填空/选择/默写/阅读/简答/计算 …）
 }
 
 function seed() {

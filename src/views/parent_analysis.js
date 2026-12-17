@@ -36,11 +36,14 @@ function parentAnalysis(user) {
       </div>
     </div>`).join('') : emptyState('还没有自主作业分析记录 —— 上传一张孩子的作业照片试试');
 
+  const subjects = db.prepare('SELECT id, name FROM subjects ORDER BY id').all();
+  const subjOpts = subjects.map((s) => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+
   const body = `
   <div class="page-head">
     <div>
       <div class="ph-title">作业分析</div>
-      <div class="ph-desc">${child ? esc(child.name) + '同学' : ''} · 不用等老师布置，随时上传作业照片，AI 自动识别作答并分析对错，全程记录。</div>
+      <div class="ph-desc">${child ? esc(child.name) + '同学' : ''} · 不用等老师布置，随时上传作业照片（语文 / 数学 / 英语 / 物理 / 化学 / 生物 / 历史 / 地理 / 道法 / 科学 等所有学科），AI 自动识别作答并逐题分析对错。</div>
     </div>
   </div>
 
@@ -53,12 +56,18 @@ function parentAnalysis(user) {
   <div class="card">
     <div class="card-title"><i class="fas fa-cloud-arrow-up"></i>上传作业照片 · 自助分析</div>
     <div class="grid-2">
-      <div class="field"><label>作业名称（可选）</label><input type="text" id="paTitle" placeholder="如：口算练习 / 第三单元练习"></div>
+      <div class="field"><label>作业名称（可选）</label><input type="text" id="paTitle" placeholder="如：口算练习 / 第三单元古诗默写 / Unit 3 单词默写"></div>
+      <div class="field"><label>学科（可选）</label><select id="paSubject"><option value="">自动识别</option>${subjOpts}</select></div>
       <div class="field"><label>选择作业照片</label><input type="file" id="paFile" accept="image/*"></div>
+      <div class="field"><label>补充说明（可选）</label><input type="text" id="paHint" placeholder="如：第三单元古诗词默写 / 英语单词默写"></div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
       <button class="btn btn-primary" id="paStart"><i class="fas fa-wand-magic-sparkles"></i>开始 AI 分析</button>
       <span id="paStatus" style="font-size:0.86rem;color:var(--text-sub);"></span>
+    </div>
+    <div id="paProgress" style="display:none;margin-top:12px;">
+      <div class="pbar"><div class="pbar-fill" id="paBar" style="width:0%"></div></div>
+      <div id="paProgressText" style="font-size:0.82rem;color:var(--text-sub);margin-top:6px;"></div>
     </div>
     <div id="paResult" style="margin-top:12px;"></div>
   </div>
@@ -73,27 +82,54 @@ function parentAnalysis(user) {
     var btn = document.getElementById('paStart');
     var statusEl = document.getElementById('paStatus');
     var resultEl = document.getElementById('paResult');
+    var prog = document.getElementById('paProgress');
+    var bar = document.getElementById('paBar');
+    var pt = document.getElementById('paProgressText');
     if (!btn) return;
+    var busy = false, timer = null;
+    function stopTimer(){ if (timer) { clearInterval(timer); timer = null; } }
+    function reset(){ stopTimer(); busy = false; btn.disabled = false; }
+    function fail(msg){ statusEl.textContent = msg; statusEl.style.color = '#dc2626'; reset(); }
+
     btn.addEventListener('click', function(){
+      if (busy) return;                       // 上一个任务没分析完成，按钮不可再次点击
       var f = document.getElementById('paFile').files[0];
       if (!f) { statusEl.textContent = '请先选择作业照片'; statusEl.style.color = '#dc2626'; return; }
-      btn.disabled = true;
-      statusEl.textContent = '正在上传并 AI 分析，请稍候…'; statusEl.style.color = '#2563eb';
+      busy = true; btn.disabled = true;
+      var t0 = Date.now();
+      statusEl.textContent = '正在上传作业照片…'; statusEl.style.color = '#2563eb';
+      prog.style.display = 'block'; bar.style.width = '8%';
+      pt.textContent = '正在上传照片…';
+      timer = setInterval(function(){
+        var s = Math.round((Date.now() - t0) / 1000);
+        bar.style.width = Math.min(90, 8 + Math.round(s * 2.2)) + '%';
+        pt.textContent = 'AI 正在分析（已用 ' + s + ' 秒，通常需要 5～60 秒，请勿关闭页面）…';
+      }, 900);
+
       var fr = new FileReader();
+      fr.onerror = function(){ fail('读取图片失败，请重新选择照片'); };
       fr.onload = function(){
-        fetch('/api/parent/analysis', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: fr.result, title: document.getElementById('paTitle').value.trim() }) })
+        fetch('/api/parent/analysis', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+          dataUrl: fr.result,
+          title: document.getElementById('paTitle').value.trim(),
+          subject: document.getElementById('paSubject').value,
+          hint: document.getElementById('paHint').value.trim()
+        }) })
           .then(function(r){ return r.json(); })
           .then(function(d){
+            stopTimer();
             if (d.success) {
+              bar.style.width = '100%';
+              pt.textContent = '分析完成：共 ' + (d.correct_count + d.wrong_count) + ' 题，对 ' + d.correct_count + ' · 错 ' + d.wrong_count;
               statusEl.textContent = '分析完成：' + d.score + ' 分 · 对 ' + d.correct_count + ' 错 ' + d.wrong_count;
               statusEl.style.color = '#059669';
               resultEl.innerHTML = '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:12px 14px;font-size:0.86rem;color:#065f46;">' +
                 '<b>' + (d.student_name || '') + '</b> · ' + (d.title || '') + ' · ' + d.score + ' 分<br>' + (d.summary || '') + '</div>';
               setTimeout(function(){ location.href = '/parent/analysis/detail?id=' + d.id; }, 1200);
             } else {
-              statusEl.textContent = '分析失败：' + (d.error || '请重试'); statusEl.style.color = '#dc2626'; btn.disabled = false;
+              fail('分析失败：' + (d.error || '请重试'));
             }
-          }).catch(function(){ statusEl.textContent = '网络错误，请重试'; statusEl.style.color = '#dc2626'; btn.disabled = false; });
+          }).catch(function(){ fail('网络错误，请重试'); });
       };
       fr.readAsDataURL(f);
     });

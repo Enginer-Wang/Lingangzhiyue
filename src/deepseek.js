@@ -25,39 +25,58 @@ function getConfig() {
   };
 }
 
-// 低层调用：OpenAI 兼容 chat/completions
+// 低层调用：OpenAI 兼容 chat/completions（网络抖动 / 5xx / 429 自动重试）
 async function chatCompletion(messages, opts = {}) {
   const cfg = getConfig();
   if (!cfg.apiKey) throw new Error('未配置 DeepSeek API Key（data/ai-config.json 或环境变量 DEEPSEEK_API_KEY）');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs || 120000);
-  try {
-    const r = await fetch(cfg.baseUrl + '/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + cfg.apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: opts.model || cfg.model,
-        messages,
-        max_tokens: opts.max_tokens || 3000,
-        temperature: opts.temperature == null ? 0.1 : opts.temperature,
-        response_format: opts.json ? { type: 'json_object' } : undefined,
-      }),
-      signal: controller.signal,
-    });
-    const text = await r.text();
-    if (!r.ok) throw new Error('DeepSeek API ' + r.status + ': ' + text.slice(0, 400));
-    const data = JSON.parse(text);
-    const msg = data.choices && data.choices[0] && data.choices[0].message;
-    return {
-      content: (msg && msg.content) || '',
-      reasoning: (msg && msg.reasoning_content) || '',
-      finish: data.choices && data.choices[0] && data.choices[0].finish_reason,
-      usage: data.usage || null,
-      model: data.model || cfg.model,
-    };
-  } finally {
-    clearTimeout(timer);
+  const maxRetries = opts.retries == null ? 2 : opts.retries;
+  let lastErr = null;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs || 120000);
+    try {
+      const r = await fetch(cfg.baseUrl + '/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + cfg.apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: opts.model || cfg.model,
+          messages,
+          max_tokens: opts.max_tokens || 3000,
+          temperature: opts.temperature == null ? 0.1 : opts.temperature,
+          response_format: opts.json ? { type: 'json_object' } : undefined,
+        }),
+        signal: controller.signal,
+      });
+      const text = await r.text();
+      if (!r.ok) {
+        const err = new Error('DeepSeek API ' + r.status + ': ' + text.slice(0, 400));
+        err.status = r.status;
+        throw err;
+      }
+      const data = JSON.parse(text);
+      const msg = data.choices && data.choices[0] && data.choices[0].message;
+      return {
+        content: (msg && msg.content) || '',
+        reasoning: (msg && msg.reasoning_content) || '',
+        finish: data.choices && data.choices[0] && data.choices[0].finish_reason,
+        usage: data.usage || null,
+        model: data.model || cfg.model,
+      };
+    } catch (e) {
+      lastErr = e;
+      const retriable = (e.name === 'TypeError' && /fetch failed/i.test(e.message || ''))
+        || (e.status && (e.status >= 500 || e.status === 429));
+      if (attempt < maxRetries && retriable) {
+        await new Promise((res) => setTimeout(res, 1200 * (attempt + 1)));
+        continue;
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  throw lastErr || new Error('DeepSeek 调用失败');
 }
 
 // 从模型输出里稳健地抠出 JSON 对象
@@ -93,7 +112,8 @@ function normalizeResult(obj) {
     const sa = p.student_answer != null ? p.student_answer : (p.answer != null ? p.answer : '');
     out.problems.push({
       no: Number(p.no || p.index || i + 1) || i + 1,
-      expression: String(p.expression || p.question || p.content || '').trim(),
+      question_type: String(p.question_type || p.type || '').trim(),
+      expression: String(p.expression || p.question || p.content || p.stem || '').trim(),
       student_answer: String(sa == null ? '' : sa).trim(),
       correct_answer: String(p.correct_answer || p.right_answer || p.answer_correct || '').trim(),
       is_correct: normBool(p.is_correct != null ? p.is_correct : p.correct),
@@ -103,16 +123,40 @@ function normalizeResult(obj) {
   return out;
 }
 
-const GRADE_PROMPT = `你是一位小学数学老师，正在批改学生的手写口算作业照片。
-请逐题识别并批改，严格输出 JSON（不要输出 JSON 以外的任何文字）：
+// 各学科的批改要点（不局限于数学口算；任何学科都要能批改）
+const SUBJECT_TIPS = {
+  语文: '语文作业：看拼音写词语要核对字形、错别字；古诗文默写要检查错字、漏字；阅读理解按要点采意给分；作文/简答题按要点判断。',
+  数学: '数学作业：核对计算过程与结果，注意单位、余数、符号；应用题要列式与答案都对。',
+  英语: '英语作业：单词拼写、时态、单复数、大小写；选择题核对选项字母；句型与翻译按意思与语法判断。',
+  物理: '物理作业：公式、单位、计算步骤与结论；实验题按要点判断。',
+  化学: '化学作业：化学式、方程式配平、计算与实验现象要点。',
+  生物: '生物作业：概念、结构与功能、实验要点。',
+  历史: '历史作业：时间、事件、人物、原因与影响的要点。',
+  地理: '地理作业：地名、数据、读图要点与因果关系。',
+  道德与法治: '道法作业：观点与理由，按要点采意给分。',
+  科学: '科学作业：概念、实验现象与结论要点。',
+};
+
+function buildGradePrompt({ subject, taskTitle } = {}) {
+  const subj = String(subject || '').trim();
+  const tip = subj ? (SUBJECT_TIPS[subj] || '') : '';
+  return `你是一位经验丰富的中小学老师，正在批改学生的作业照片（学科不限：语文、数学、英语、物理、化学、生物、历史、地理、道德与法治、科学等）。
+
+${subj ? '本任务的学科是：' + subj + '。' : '请先根据图片内容判断这份作业的学科。'}
+${taskTitle ? '分析任务名称是：「' + taskTitle + '」。请按这个任务的主题与题型来批改。' : ''}
+${tip ? '学科批改要点：' + tip : ''}
+
+请逐题识别学生的作答并判断对错，严格输出 JSON（不要输出 JSON 以外的任何文字）：
 {
+  "subject": "学科（如 语文 / 数学 / 英语）",
   "student_name": "学生姓名（看作业本顶部；辨认不出则填空字符串）",
   "problems": [
     {
       "no": 1,
-      "expression": "24÷8",
-      "student_answer": "3",
-      "correct_answer": "3",
+      "question_type": "题型（如 填空 / 选择 / 默写 / 阅读 / 简答 / 计算）",
+      "expression": "完整题干（不含学生手写答案）；数学算式如 24÷8；语文如 床前明月光，________。",
+      "student_answer": "学生写下的答案",
+      "correct_answer": "正确答案",
       "is_correct": true,
       "analysis": "一句简短的解题思路或错因（中文）"
     }
@@ -121,22 +165,26 @@ const GRADE_PROMPT = `你是一位小学数学老师，正在批改学生的手�
   "knowledge_points": ["本页考查的知识点"]
 }
 规则：
-1. expression 只写题干算式，不要包含等号和学生答案。
-2. student_answer 是学生写在等号后面的答案，按原样抄录（如 "6……3"）。
-3. correct_answer 是你计算出的正确结果。
+1. expression 只写题干，不要包含学生答案。
+2. student_answer 按原样抄录学生的作答（如 "6……3"、"疑是地上霜"、"hospitel"）。
+3. correct_answer 是正确答案。
 4. is_correct 表示学生答案是否正确（true / false）。
 5. 若某题字迹无法辨认，student_answer 填 "无法辨认"，is_correct 填 false。
-6. 只批改学生实际写了作答的题目，空白行不要列。
-7. 必须输出合法 JSON。`;
+6. 只批改学生实际写了作答的题目，空白题不要列。
+7. 这是任何学科的作业都要认真批改：语文、英语、物理、化学、生物、历史、地理、道法、科学等都要逐题给出结果，不要因为不是数学口算就拒绝批改。
+8. 确实没有任何可批改题目时，problems 返回 []，并在 summary 里说明原因。
+9. 必须输出合法 JSON。`;
+}
 
-// 识别并批改一张学生作业照片
-async function analyzeHomeworkPhoto({ dataUrl, subjectContext, extraPrompt, timeoutMs }) {
+// 识别并批改一张学生作业照片（subject/taskTitle 用于按学科与分析任务名称批改）
+async function analyzeHomeworkPhoto({ dataUrl, subjectContext, subject, taskTitle, extraPrompt, timeoutMs }) {
+  const prompt = extraPrompt || buildGradePrompt({ subject, taskTitle });
   const messages = [
-    { role: 'system', content: '你是严谨的小学数学作业批改助手。只输出 JSON。' },
+    { role: 'system', content: '你是严谨、专业的中小学作业批改助手，任何学科都能批改。只输出 JSON。' },
     {
       role: 'user',
       content: [
-        { type: 'text', text: (extraPrompt || GRADE_PROMPT) + (subjectContext ? '\n\n补充信息：' + subjectContext : '') },
+        { type: 'text', text: prompt + (subjectContext ? '\n\n补充信息：' + subjectContext : '') },
         { type: 'image_url', image_url: { url: dataUrl } },
       ],
     },
@@ -333,17 +381,18 @@ async function testConnection(timeoutMs = 30000) {
   }
 }
 
-// 通用作业照片分析（家长自主上传：口算 / 练习册 / 试卷等任意作业）
-const FREE_ANALYZE_PROMPT = `你是一位有耐心的小学老师，正在批改学生上传的作业照片（可能是口算、练习册、试卷等任意作业）。
+// 通用作业照片分析（家长自主上传：任何学科 / 任何类型的作业）
+const FREE_ANALYZE_PROMPT = `你是一位有耐心、经验丰富的中小学老师，正在批改学生上传的作业照片（学科不限：语文、数学、英语、物理、化学、生物、历史、地理、道德与法治、科学等；可能是口算、练习册、试卷、默写、阅读理解等任意作业）。
 请逐题识别并判断对错，严格输出 JSON（不要输出 JSON 以外的任何文字）：
 {
   "student_name": "学生姓名（看作业本抬头；辨认不出则填空字符串）",
-  "title": "作业标题（从图片中提取，例如 口算练习 / 第三单元练习；没有则概括）",
-  "subject": "学科（如 数学 / 语文）",
+  "title": "作业标题（从图片中提取，例如 口算练习 / 第三单元练习 / 古诗默写；没有则概括）",
+  "subject": "学科（如 数学 / 语文 / 英语）",
   "problems": [
     {
       "no": 1,
-      "content": "24÷8 = ____",
+      "question_type": "题型（如 填空 / 选择 / 默写 / 阅读 / 简答 / 计算）",
+      "content": "完整题干（如 24÷8 = ____ / 床前明月光，________。）",
       "student_answer": "3",
       "correct_answer": "3",
       "is_correct": true,
@@ -359,7 +408,8 @@ const FREE_ANALYZE_PROMPT = `你是一位有耐心的小学老师，正在批改
 3. 学生没有作答的题：student_answer 填空字符串，is_correct 填 false。
 4. 字迹无法辨认：student_answer 填 "无法辨认"，is_correct 填 false。
 5. 只批改学生实际写了作答的题目，空白题不用列出。
-6. 必须输出合法 JSON。`;
+6. 这是任何学科的作业都要认真批改：语文、英语、物理、化学、生物、历史、地理、道法、科学等都要逐题给出结果，不要因为不是数学口算就拒绝批改。
+7. 必须输出合法 JSON。`;
 
 function normalizeFreeProblems(arr) {
   const out = [];
@@ -367,7 +417,8 @@ function normalizeFreeProblems(arr) {
     if (!p || typeof p !== 'object') return;
     out.push({
       no: Number(p.no || p.index || i + 1) || i + 1,
-      content: String(p.content || p.expression || p.question || '').trim(),
+      question_type: String(p.question_type || p.type || '').trim(),
+      content: String(p.content || p.expression || p.question || p.stem || '').trim(),
       student_answer: String(p.student_answer != null ? p.student_answer : (p.answer != null ? p.answer : '')).trim(),
       correct_answer: String(p.correct_answer || p.right_answer || '').trim(),
       is_correct: normBool(p.is_correct != null ? p.is_correct : p.correct),
@@ -377,15 +428,28 @@ function normalizeFreeProblems(arr) {
   return out;
 }
 
-async function analyzeFreeformHomework({ dataUrl, timeoutMs }) {
+async function analyzeFreeformHomework({ dataUrl, subject, title, hint, timeoutMs }) {
+  const extra = [];
+  if (subject) extra.push('本次作业的学科是：' + subject + '（请按该学科的批改标准判断对错）。');
+  if (title) extra.push('作业名称：' + title);
+  if (hint) extra.push('家长补充说明：' + hint);
+  const prompt = FREE_ANALYZE_PROMPT + (extra.length ? '\n\n' + extra.join('\n') : '');
   const messages = [
-    { role: 'system', content: '你是严谨的小学老师兼作业批改助手。只输出 JSON。' },
-    { role: 'user', content: [{ type: 'text', text: FREE_ANALYZE_PROMPT }, { type: 'image_url', image_url: { url: dataUrl } }] },
+    { role: 'system', content: '你是严谨、专业的中小学老师兼作业批改助手，任何学科都能批改。只输出 JSON。' },
+    { role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] },
   ];
   const t0 = Date.now();
   const r = await chatCompletion(messages, { max_tokens: 4000, json: true, timeoutMs: timeoutMs || 180000 });
-  const parsed = extractJson(r.content);
-  if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
+  let parsed = extractJson(r.content);
+  if (!parsed) {
+    // 兜底：让模型只回 JSON
+    const fix = await chatCompletion([
+      { role: 'system', content: '你只输出 JSON。' },
+      { role: 'user', content: '把下面的内容整理为合法 JSON 输出：\n' + String(r.content || '').slice(0, 3000) },
+    ], { max_tokens: 3000, json: true });
+    parsed = extractJson(fix.content);
+    if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
+  }
   const problems = normalizeFreeProblems(parsed.problems || parsed.questions || []);
   return {
     student_name: String(parsed.student_name || '').trim(),
@@ -453,5 +517,5 @@ module.exports = {
   parseHomeworkImage, gradePhotoSubmission, normalizeParsed,
   maskKey, saveConfig, getBalance, testConnection,
   analyzeFreeformHomework, normalizeFreeProblems,
-  parseAnswerSheet, normalizeAnswers,
+  parseAnswerSheet, normalizeAnswers, buildGradePrompt,
 };

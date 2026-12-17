@@ -414,6 +414,12 @@ async function handleApi(req, res, pathname, url) {
       aiScan.handleScanSummary(req, res, await parseJsonBody(req), user);
       return;
     }
+    case '/api/ai/scan/progress': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      aiScan.handleScanProgress(req, res, await parseJsonBody(req), user);
+      return;
+    }
     case '/api/ai/scan/delete': {
       const user = getUser(req);
       if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }

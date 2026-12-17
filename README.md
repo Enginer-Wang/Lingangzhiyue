@@ -1,4 +1,4 @@
-﻿# 临港慧批 · AI 智慧批改系统
+# 临港慧批 · AI 智慧批改系统
 
 面向中小学的一体化智慧批改系统：**拍照识别答题卡 → AI 自动批改 → 逐题详解 → 班级学情分析 → 家校互通**。
 把老师从重复性批改中解放出来，把时间还给教学本身。
@@ -169,12 +169,17 @@ EOF
 流程：
 
 ```
-选择多张作业照片 → 创建 ai_scan → 逐张 base64 上传
+选择学科 + 填写分析任务名称 + 选择多张作业照片 → 创建 ai_scan（total_files=N，status=running）
+  → 逐张 base64 上传（按钮禁用，上一次任务没分析完不可再次点击；重复创建返回 busy）
   → 保存到 public/images/ai-uploads/<日期>/
-  → DeepSeek 视觉模型识别：学生姓名、每题算式、学生作答、正确答案、对错、解析
-  → 入库 ai_scans / ai_scan_items / ai_scan_questions
+  → DeepSeek 视觉模型按「学科 + 分析任务名称 + 班级」批改（全学科：语文/数学/英语/物理/化学/生物/历史/地理/道法/科学…）
+     题型 / 题干 / 学生作答 / 正确答案 / 对错 / 解析 → ai_scan_questions（question_type）
+  → 每处理完一张 processed_count+1 → /api/ai/scan/progress 返回 processed/total/percent/status
+  → 全部处理完 status=done；页面刷新后未完成的「分析中」任务标记为 interrupted（可重新开始）
   → 班级分析：每题错误率、需讲解题目（错误率 ≥ 50%）
 ```
+
+> 以前 AI 批改 prompt 写死为「小学数学口算」，英语/语文图片会被模型拒绝（返回 0 题）。现在按学科 + 任务名称生成通用批改 prompt（`buildGradePrompt`），任何学科都能逐题批改。
 
 页面：
 
@@ -244,14 +249,15 @@ EOF
 
 ```
 家长选择作业照片（口算 / 练习册 / 试卷…任意作业）
-  → POST /api/parent/analysis { dataUrl, title? }
+  → POST /api/parent/analysis { dataUrl, title?, subject?, hint? }
   → 保存原图到 public/images/ai-uploads/<日期>/
-  → DeepSeek 通用作业批改 prompt（analyzeFreeformHomework）
-       返回：student_name / title / subject / problems[{no,content,student_answer,correct_answer,is_correct,analysis}]
+  → DeepSeek 通用作业批改 prompt（analyzeFreeformHomework，任何学科；可带 subject/title/hint 上下文）
+       返回：student_name / title / subject / problems[{no,question_type,content,student_answer,correct_answer,is_correct,analysis}]
              / summary / knowledge_points
   → 写入 parent_analyses + parent_analysis_questions（按家长隔离，仅本人可见）
   → 列表页展示历史记录：标题 / 学科 / 得分 / 对错数 / 时间 / 缩略图
   → 详情页 /parent/analysis/detail?id=：原图 + 得分 + 总评 + 知识点 + 逐题作答/正确答案/AI 解析
+  → 页面有进度条 + 已用秒数提示；分析中按钮禁用，防止重复点击
 ```
 
 | 方法 | 路由 | 说明 |
@@ -415,7 +421,8 @@ smartviso/
 | POST | `/api/task/create` | 创建批改任务 |
 | POST | `/api/task/complete` `/api/task/delete` | 完成任务 / 删除任务 |
 | POST | `/api/ai/scan/create` | 新建 AI 作业分析任务 |
-| POST | `/api/ai/analyze` | **上传作业照片（dataUrl）→ DeepSeek 视觉识别批改** |
+| POST | `/api/ai/analyze` | **上传作业照片（dataUrl）→ DeepSeek 视觉识别批改（按学科 + 任务名称，全学科）** |
+| POST | `/api/ai/scan/progress` | AI 分析进度：status / processed / total / percent |
 | POST | `/api/ai/scan/summary` | AI 分析汇总（每题错误率/需讲解） |
 | POST | `/api/ai/scan/delete` | 删除 AI 分析任务 |
 | POST | `/api/scan/batch` | 批量扫描上传并批改（本地模拟引擎） |
@@ -569,6 +576,8 @@ node test_admin_crud_charts.js  # 管理员 CRUD / dashboard 图表 / 作业日�
 node test_sysadmin.js          # 系统管理员 system：学校/学校管理员/余额 CRUD + 权限边界
 node test_homework_publish.js  # 布置作业字段 / 发布 / 标准答案照片 AI 识别回填
 node test_inline_scripts.js    # 所有页面内联 <script> 语法检查（防止按钮脚本文本被转义破坏）
+node test_ai_any_subject.js    # AI 分析全学科（语文古诗/英语单词）+ 进度 + 防重复点击 + 家长端
+node test_ai_progress.js       # 多图分析进度 x/N、busy 锁、中断恢复
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由
 node test_admin_routes.js   # 管理员路由
