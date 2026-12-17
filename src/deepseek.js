@@ -157,4 +157,128 @@ async function analyzeHomeworkPhoto({ dataUrl, subjectContext, extraPrompt, time
   return { ...normalizeResult(parsed), model: r.model, usage: r.usage, ms: Date.now() - t0 };
 }
 
-module.exports = { getConfig, chatCompletion, analyzeHomeworkPhoto, extractJson, normalizeResult };
+const PARSE_PROMPT = `你是一位资深教研员，正在把一张「试卷 / 练习题」照片转换成可发布的结构化作业。严格输出 JSON：
+{
+  "title": "作业标题（优先取图片上的标题；没有则根据内容概括，例如「二年级口算小测」）",
+  "subject": "学科（如 数学）",
+  "grade": "年级（如 二年级）",
+  "homework_type": "作业类型描述（如 口算练习 / 单元测试 / 课后练习）",
+  "total_score": 100,
+  "questions": [
+    {
+      "no": 1,
+      "type": "fill",
+      "content": "24÷8 = ____",
+      "options": [],
+      "answer": "3",
+      "score": 20,
+      "analysis": "用乘法口诀三八二十四，24÷8=3。"
+    }
+  ],
+  "summary": "一句话说明这份作业考查什么"
+}
+规则：
+1. type 只能是 choice(选择题)、judge(判断题)、fill(填空题)、short(解答/应用题) 之一。
+2. content 是完整题干（不含学生手写答案）；若图片上已有学生作答，请忽略手写答案，只取原始题目。
+3. answer 是正确答案（由你计算得出）；带余数的除法写成 "6……3" 这样的形式。
+4. score 是该题分值；如果原卷未标注分值，按总分 100 平均分配（四舍五入到整数）。
+5. options 仅选择题填写（["A. xxx","B. xxx"]）；其他题型为空数组。
+6. analysis 是简明的解题步骤或解析。
+7. 只输出 JSON。`;
+
+function normalizeParsed(obj) {
+  const out = { title: '', subject: '', grade: '', homework_type: '', total_score: 100, questions: [], summary: '' };
+  if (!obj || typeof obj !== 'object') return out;
+  out.title = String(obj.title || '').trim();
+  out.subject = String(obj.subject || '').trim();
+  out.grade = String(obj.grade || '').trim();
+  out.homework_type = String(obj.homework_type || obj.type_name || '').trim();
+  out.summary = String(obj.summary || '').trim();
+  out.total_score = Number(obj.total_score) || 100;
+  const arr = Array.isArray(obj.questions) ? obj.questions : (Array.isArray(obj.problems) ? obj.problems : []);
+  out.questions = arr.map((q, i) => {
+    if (!q || typeof q !== 'object') return null;
+    const rawType = String(q.type || '').toLowerCase();
+    const type = ['choice', 'judge', 'fill', 'short'].includes(rawType) ? rawType : 'fill';
+    let options = q.options;
+    if (typeof options === 'string') options = [options];
+    if (!Array.isArray(options)) options = [];
+    return {
+      no: Number(q.no || q.index || i + 1) || i + 1,
+      type,
+      content: String(q.content || q.question || '').trim(),
+      options: options.map(String).map((s) => s.trim()).filter(Boolean),
+      answer: String(q.answer != null ? q.answer : (q.correct_answer || '')).trim(),
+      score: Number(q.score) || 0,
+      analysis: String(q.analysis || q.solution || q.explanation || '').trim(),
+    };
+  }).filter((q) => q && q.content);
+  return out;
+}
+
+// 试卷/练习题照片 → 结构化作业题目
+async function parseHomeworkImage({ dataUrl, timeoutMs }) {
+  const messages = [
+    { role: 'system', content: '你是教研员兼作业结构化助手。只输出 JSON。' },
+    { role: 'user', content: [{ type: 'text', text: PARSE_PROMPT }, { type: 'image_url', image_url: { url: dataUrl } }] },
+  ];
+  const t0 = Date.now();
+  const r = await chatCompletion(messages, { max_tokens: 4000, json: true, timeoutMs: timeoutMs || 180000 });
+  const parsed = extractJson(r.content);
+  if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
+  const out = normalizeParsed(parsed);
+  if (!out.questions.length) throw new Error('AI 未识别到任何题目');
+  // 若分值缺失，按总分平均分配
+  const missing = out.questions.every((q) => !q.score);
+  if (missing) {
+    const per = Math.round(out.total_score / out.questions.length);
+    out.questions.forEach((q) => { q.score = per; });
+  }
+  out.model = r.model; out.ms = Date.now() - t0;
+  return out;
+}
+
+const PHOTO_GRADE_HEAD = `下面是一份作业的题目列表（含正确答案与分值）。请阅读学生作业照片，逐题识别学生作答并判断对错。严格输出 JSON：
+{
+  "student_name": "",
+  "answers": [
+    {"no": 1, "student_answer": "3", "is_correct": true, "analysis": "答对了，思路正确"}
+  ],
+  "summary": "一句总体评价"
+}
+规则：
+1. no 必须与题目列表编号一致，逐题都给出。
+2. student_answer 照抄学生写在等号后 / 答题处的答案。
+3. is_correct 按数学等价判断（"6……3" 与 "6余3" 都算对）。
+4. 学生未作答的题：student_answer 填空字符串，is_correct=false。
+5. analysis 一句话点评。
+6. 只输出 JSON。
+题目列表：`;
+
+function questionLine(q, i) {
+  const t = { choice: '选择题', judge: '判断题', fill: '填空题', short: '解答题' }[q.type] || q.type;
+  const opts = q.options ? ' 选项：' + (Array.isArray(q.options) ? q.options.join(' / ') : q.options) : '';
+  return `${i + 1}. [${t}] ${q.content}${opts} ｜正确答案：${q.answer || '—'} ｜满分 ${q.score} ｜解析：${q.analysis || q.solution || '—'}`;
+}
+
+// 按题目列表批改学生上传的作业照片
+async function gradePhotoSubmission({ dataUrl, questions, timeoutMs }) {
+  const list = (questions || []).map((q, i) => questionLine(q, i)).join('\n');
+  const messages = [
+    { role: 'system', content: '你是严谨的作业批改助手。只输出 JSON。' },
+    { role: 'user', content: [{ type: 'text', text: PHOTO_GRADE_HEAD + '\n' + list }, { type: 'image_url', image_url: { url: dataUrl } }] },
+  ];
+  const t0 = Date.now();
+  const r = await chatCompletion(messages, { max_tokens: 4000, json: true, timeoutMs: timeoutMs || 180000 });
+  const parsed = extractJson(r.content);
+  if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
+  const answers = (Array.isArray(parsed.answers) ? parsed.answers : []).map((a, i) => ({
+    no: Number(a.no || i + 1) || i + 1,
+    student_answer: String(a.student_answer != null ? a.student_answer : '').trim(),
+    is_correct: normBool(a.is_correct != null ? a.is_correct : a.correct),
+    analysis: String(a.analysis || '').trim(),
+  }));
+  return { student_name: String(parsed.student_name || '').trim(), answers, summary: String(parsed.summary || '').trim(), model: r.model, ms: Date.now() - t0 };
+}
+
+module.exports = { getConfig, chatCompletion, analyzeHomeworkPhoto, extractJson, normalizeResult, parseHomeworkImage, gradePhotoSubmission, normalizeParsed };

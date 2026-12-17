@@ -222,21 +222,24 @@ function handleHomeworkCreate(req, res, body, user) {
     : [];
   const total = questions.reduce((s, q) => s + (Number(q.score) || 5), 0) || Number(body.total_score) || 100;
   const deadline = body.deadline || (todayStr() + 'T23:00:00');
-  const insHw = db.prepare(`INSERT INTO homework (teacher_id, subject_id, class_id, title, deadline, total_score, type, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const paperImage = (typeof body.paper_image === 'string' && body.paper_image.startsWith('/images/')) ? body.paper_image : null;
+  const insHw = db.prepare(`INSERT INTO homework (teacher_id, subject_id, class_id, title, deadline, total_score, type, status, created_at, paper_image)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const hwId = insHw.run(
     user.id, Number(body.subject_id) || 2, Number(body.class_id) || 3, title, deadline,
-    total, body.mode === 'photo' ? 'photo' : 'online', 'published', todayStr(),
+    total, body.mode === 'photo' ? 'photo' : 'online', 'published', todayStr(), paperImage,
   ).lastInsertRowid;
-  const insQ = db.prepare(`INSERT INTO questions (homework_id, idx, type, content, options, answer, score, analysis)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  const insQ = db.prepare(`INSERT INTO questions (homework_id, idx, type, content, options, answer, score, analysis, solution)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   questions.forEach((q, i) => {
     let type = ['choice', 'judge', 'fill', 'short'].includes(q.type) ? q.type : 'short';
     let options = q.options || null;
+    if (Array.isArray(options)) options = options.length ? JSON.stringify(options) : null;
     if ((type === 'choice' || type === 'judge') && !options) {
       options = type === 'judge' ? JSON.stringify(['正确', '错误']) : null;
     }
-    insQ.run(hwId, i + 1, type, String(q.content).trim(), options, String(q.answer || '').trim(), Number(q.score) || 5, q.analysis || '');
+    const analysis = String(q.analysis || '');
+    insQ.run(hwId, i + 1, type, String(q.content).trim(), options, String(q.answer || '').trim(), Number(q.score) || 5, analysis, analysis);
   });
   json(res, 200, { success: true, id: hwId, total, questionCount: questions.length });
 }

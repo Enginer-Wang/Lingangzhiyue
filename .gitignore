@@ -17,3 +17,7 @@ Thumbs.db
 
 # 涓存椂鑴氭湰浜х墿
 served_theme.css
+
+# 运行时上传的作业照片（种子目录 2nj-kousuan 除外）
+public/images/ai-uploads/*
+!public/images/ai-uploads/2nj-kousuan/

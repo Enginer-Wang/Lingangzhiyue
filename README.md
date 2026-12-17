@@ -32,7 +32,7 @@
 | **AI 作业分析** | **上传学生作业照片，真实调用 DeepSeek 视觉模型识别手写作答、逐题批改、生成 AI 解析与班级学情** |
 | 班级学情分析 | 每题错误率、需讲解题目汇总（错误率 ≥ 50% 自动标记）、班级平均分 |
 | 学生批改详情 | 原卷图片 + 每题识别答案 / 正确答案 / 解题步骤 |
-| 布置作业 | 选题、设分值、指定班级与截止时间 |
+| 布置作业 | 上传试卷/练习题照片 → AI 解析作业类型与题目、自动填表 → 老师检查后发布；支持「在线作答」与「图片作业（家长拍照上传）」两种方式 |
 | 任务中心 | 批改任务进度、完成 / 删除、跳转扫描 |
 | 作文智批 | AI 作文评分与个性化评语 |
 | 共享题库 / 单题组卷 | 题库浏览、筛选、试卷预览 |
@@ -153,6 +153,47 @@ EOF
 
 ---
 
+## 图片作业闭环：老师拍照布置 → 家长拍照提交 → 双端查看
+
+**入口**：教师端 `/teacher/homework` → 点「发布在线作业」→ 面板顶部「AI 识别试卷 / 练习题（可选）」
+
+```
+① 老师上传试卷 / 练习题照片
+   → POST /api/homework/ai-parse { dataUrl }
+   → DeepSeek 识别：作业标题、学科、年级、作业类型、总分、每题（题型/题干/选项/答案/分值/解析）
+   → 自动填入表单（标题 / 科目 / 满分 / 作业类型 / 题目列表），并把「提交方式」设为「图片作业」
+   → 试卷原图保存到 public/images/ai-uploads/<日期>/，记为 homework.paper_image
+
+② 老师检查、修改字段后点「发布作业」
+   → POST /api/homework/create（mode=photo, paper_image, questions[]）
+   → homework.type = 'photo'，题目 questions 入库
+
+③ 家长端「我的作业」→ 该作业显示「拍照上传」按钮
+   → 家长选择孩子作业照片 → POST /api/homework/photo-submit { homework_id, dataUrl }
+   → 保存照片 → 带「题目列表 + 正确答案」让 DeepSeek 逐题批改
+   → 写 submissions(source='photo', image_path) + submission_answers + wrong_questions
+   → 立刻得分为「已批改」
+
+④ 双端查看 / 实时同步
+   → 教师：/teacher/homework/detail?id=  轮询 /api/homework/progress（每 5 秒），提交数变化自动刷新
+          显示：已提交/未提交名单、作业原卷、学生提交表、每题列表；点「查看原卷」→ /teacher/scan/student?id=
+   → 家长：/parent/homework/detail?id=  上传照片 + 逐题作答/正确答案/解析
+   → 两端的「查看原卷」都展示上传照片 + 每题对错 + 正确答案 + AI 解析
+```
+
+相关 API：
+
+| 方法 | 路由 | 说明 |
+|---|---|---|
+| POST | `/api/homework/ai-parse` | 试卷/练习题照片 → AI 解析为作业草稿（不落库） |
+| POST | `/api/homework/create` | 发布作业（含 `mode:'photo'`、`paper_image`、`questions[].analysis/options`） |
+| POST | `/api/homework/photo-submit` | 家长拍照提交图片作业 → AI 逐题批改 |
+| POST | `/api/homework/progress` | 作业完成进度（教师详情页轮询） |
+
+数据库：`homework.paper_image` 保存教师上传的作业原卷（旧库自动 ALTER TABLE 补列）。
+
+---
+
 ## 演示账号
 
 密码统一为 `123456`。
@@ -209,6 +250,7 @@ smartviso/
     ├── ai.js                  # 客观题 / 简答题 / 作文评分
     ├── deepseek.js            # DeepSeek 视觉大模型客户端（真实 AI 识别）
     ├── ai_scan.js             # 真实 AI 作业分析：上传 / 批改 / 入库 / 分析
+    ├── homework_ai.js         # 试卷解析 / 家长拍照提交批改 / 作业完成进度
     ├── ai-seed-data.json      # 二年级口算小测 · 真实 AI 分析结果（种子 fixture）
     └── views/
         ├── login.js           # 登录页
@@ -245,6 +287,9 @@ smartviso/
 | POST | `/api/send_sms.php` | 发送短信验证码 |
 | POST | `/api/slider_captcha.php` | 滑块验证码校验 |
 | POST | `/api/homework/submit` | 家长为孩子提交作业（自动批改） |
+| POST | `/api/homework/ai-parse` | 试卷/练习题照片 → AI 解析作业草稿 |
+| POST | `/api/homework/photo-submit` | 家长拍照提交「图片作业」→ AI 逐题批改 |
+| POST | `/api/homework/progress` | 作业完成进度（教师详情页轮询） |
 | POST | `/api/homework/create` | 教师创建作业 |
 | POST | `/api/essay/create` | 布置作文 |
 | POST | `/api/task/create` | 创建批改任务 |
@@ -378,6 +423,7 @@ styles.css → appearance.css → night.css → app.css → theme.css
 ```bash
 node smoke_test.js          # 全角色页面冒烟 + 学生端下线跳转校验
 node test_ai_and_parent.js  # AI 作业分析页面 + 上传 API 真实调用 + 家长端合并后的页面
+node test_homework_ai_flow.js # 上传试卷→AI解析→发布图片作业→家长拍照提交→双端查看（真实调用 API）
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由
 node test_admin_routes.js   # 管理员路由

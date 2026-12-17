@@ -181,4 +181,4 @@ function handleScanDelete(req, res, body, user) {
   json(res, 200, { success: true });
 }
 
-module.exports = { handleScanCreate, handleAnalyzeImage, handleScanSummary, handleScanDelete, analyzeScan, parseDataUrl };
+module.exports = { handleScanCreate, handleAnalyzeImage, handleScanSummary, handleScanDelete, analyzeScan, parseDataUrl, saveImage };

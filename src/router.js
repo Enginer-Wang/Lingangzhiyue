@@ -7,6 +7,7 @@ const { getUser, destroySession } = require('./session');
 const api = require('./api');
 const scan = require('./scan');
 const aiScan = require('./ai_scan');
+const homeworkAi = require('./homework_ai');
 const aiViews = require('./views/ai_views');
 const scanViews = require('./views/scan_views');
 const crud = require('./crud');
@@ -257,6 +258,24 @@ async function handleApi(req, res, pathname, url) {
       if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
       const jb = await parseJsonBody(req);
       api.handleHomeworkCreate(req, res, jb, user);
+      return;
+    }
+    case '/api/homework/ai-parse': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      await homeworkAi.handleAiParse(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/homework/photo-submit': {
+      const user = getUser(req);
+      if (!user || (user.role !== 'parent' && user.role !== 'student')) { json(res, 401, { success: false, error: '请先登录家长账号' }); return; }
+      await homeworkAi.handlePhotoSubmit(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/homework/progress': {
+      const user = getUser(req);
+      if (!user) { json(res, 401, { success: false, error: '请先登录' }); return; }
+      homeworkAi.handleHomeworkProgress(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/essay/create': {

@@ -247,22 +247,26 @@ function studentHomework(user) {
   const cards = hwRows.length ? hwRows.map((h) => {
     const status = !h.sub_id ? 'todo' : (h.sub_status === 'graded' ? 'graded' : 'pending');
     const [label, color] = statusMeta[status];
+    const isPhoto = h.type === 'photo';
     const scoreHtml = status === 'graded'
       ? `<div style="text-align:right;"><div style="font-size:1.4rem;font-weight:800;color:var(--primary);">${h.sub_score}</div><div style="font-size:0.72rem;color:var(--text-mute);">得分 / ${h.total_score}</div></div>`
       : '';
     const actionHtml = status === 'todo'
-      ? `<button class="btn btn-primary btn-sm" data-open-ans="${h.id}"><i class="fas fa-play"></i>开始作答</button>`
+      ? (isPhoto
+        ? `<label class="btn btn-primary btn-sm" style="cursor:pointer;margin:0;"><i class="fas fa-camera"></i>拍照上传<input type="file" accept="image/*" class="hw-photo-input" data-hw="${h.id}" style="display:none;"></label>`
+        : `<button class="btn btn-primary btn-sm" data-open-ans="${h.id}"><i class="fas fa-play"></i>开始作答</button>`)
       : `<a class="btn btn-ghost btn-sm" href="/student/homework/detail?id=${h.id}"><i class="fas fa-eye"></i>查看详情</a>`;
 
     return `<div class="hw-item" data-status="${status}" data-subject="${h.subject_id}" style="background:#fff;border:1px solid var(--border);border-radius:16px;padding:16px 18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
       <div style="flex:1;min-width:220px;">
-        <div style="font-weight:700;font-size:0.95rem;">${esc(h.title)}</div>
-        <div style="color:var(--text-mute);font-size:0.78rem;margin-top:4px;">${subjTag(h.subject_name, h.subject_color)} · 截止 ${esc(fmtDate(h.deadline).slice(0, 16))}</div>
+        <div style="font-weight:700;font-size:0.95rem;">${esc(h.title)} ${isPhoto ? badge('图片作业', 'blue') : ''}</div>
+        <div style="color:var(--text-mute);font-size:0.78rem;margin-top:4px;">${subjTag(h.subject_name, h.subject_color)} · 截止 ${esc(fmtDate(h.deadline).slice(0, 16))}${isPhoto ? ' · 拍照上传孩子的作答' : ''}</div>
       </div>
       ${badge(label, color)}
       ${scoreHtml}
       <div style="display:flex;gap:8px;align-items:center;">${actionHtml}</div>
-      ${status === 'todo' ? answerPanel(h, questionsByHw[h.id] || []) : ''}
+      <div class="hw-photo-status" style="width:100%;font-size:0.82rem;"></div>
+      ${status === 'todo' && !isPhoto ? answerPanel(h, questionsByHw[h.id] || []) : ''}
     </div>`;
   }).join('') : emptyState('暂无作业');
 
@@ -354,6 +358,35 @@ function studentHomework(user) {
         }).catch(function () { alert('网络错误，请重试'); btn.disabled = false; btn.textContent = '提交作业'; });
       });
     });
+
+    // 图片作业：家长/学生拍照上传 → AI 按题目批改
+    document.querySelectorAll('.hw-photo-input').forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var f = inp.files && inp.files[0];
+        if (!f) return;
+        var hwId = inp.getAttribute('data-hw');
+        var holder = inp.closest('.hw-item');
+        var statusEl = holder ? holder.querySelector('.hw-photo-status') : null;
+        if (statusEl) { statusEl.textContent = '正在上传并 AI 批改，请稍候…'; statusEl.style.color = '#2563eb'; }
+        var fr = new FileReader();
+        fr.onload = function () {
+          fetch('/api/homework/photo-submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ homework_id: parseInt(hwId, 10), dataUrl: fr.result })
+          }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.success) {
+              if (statusEl) { statusEl.textContent = '批改完成：' + d.score + ' / ' + d.total + ' 分，正在刷新…'; statusEl.style.color = '#059669'; }
+              setTimeout(function () { location.reload(); }, 1200);
+            } else {
+              if (statusEl) { statusEl.textContent = '提交失败：' + (d.error || '请重试'); statusEl.style.color = '#dc2626'; }
+              inp.value = '';
+            }
+          }).catch(function () { if (statusEl) statusEl.textContent = '网络错误，请重试'; inp.value = ''; });
+        };
+        fr.readAsDataURL(f);
+      });
+    });
   })();
   </script>`;
 
@@ -407,6 +440,11 @@ function studentHomeworkDetail(user, id) {
     </div>`;
   }).join('') : emptyState('暂无题目');
 
+  const photoHtml = sub.image_path ? `<div class="card" style="margin-bottom:16px;">
+    <div class="card-title"><i class="fas fa-camera"></i>上传的作业照片</div>
+    <img src="${esc(sub.image_path)}" alt="作业照片" style="max-width:520px;width:100%;border-radius:12px;border:1px solid var(--border-subtle);display:block;">
+  </div>` : '';
+
   const body = `
   <div class="page-head">
     <div>
@@ -424,6 +462,8 @@ function studentHomeworkDetail(user, id) {
       <div style="margin-top:8px;">${badge(sub.status === 'graded' ? '已批改' : '待批改', sub.status === 'graded' ? 'green' : 'blue')}</div>
     </div>
   </div>
+
+  ${photoHtml}
 
   <div class="card">
     <div class="card-title"><i class="fas fa-circle-question"></i>作答详情</div>

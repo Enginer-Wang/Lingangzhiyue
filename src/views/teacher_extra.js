@@ -155,6 +155,18 @@ function teacherHomework(user) {
   const form = `
   <div class="card hidden" id="createPanel" style="margin-top:16px;">
     <div class="card-title"><i class="fas fa-pen-to-square"></i>创建作业</div>
+
+    <div style="background:#f8fbff;border:1px solid #dbeafe;border-radius:14px;padding:14px 16px;margin-bottom:14px;">
+      <div style="font-weight:700;margin-bottom:8px;"><i class="fas fa-wand-magic-sparkles" style="color:#2563eb;"></i> AI 识别试卷 / 练习题（可选）</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <input type="file" id="hwAiFile" accept="image/*">
+        <span id="hwAiStatus" style="font-size:0.84rem;color:var(--text-sub);"></span>
+      </div>
+      <div style="font-size:0.78rem;color:var(--text-mute);margin-top:6px;">上传试卷或练习题照片 → DeepSeek 视觉模型识别「作业类型 / 题目 / 答案 / 解析」并自动填入下方表单 → 老师检查修改后发布。</div>
+      <div id="hwAiResult" style="margin-top:10px;display:none;"></div>
+      <input type="hidden" id="hwPaperImage" value="">
+    </div>
+
     <div class="grid-2">
       <div class="field"><label>作业标题</label><input type="text" id="hwTitle" placeholder="如：Unit 3 词汇巩固练习"></div>
       <div class="field"><label>截止时间</label><input type="datetime-local" id="hwDeadline"></div>
@@ -162,33 +174,18 @@ function teacherHomework(user) {
       <div class="field"><label>班级</label><select id="hwClass">${classOpts}</select></div>
       <div class="field"><label>满分</label><input type="number" id="hwScore" value="100"></div>
       <div class="field"><label>预计用时</label><input type="text" id="hwDuration" placeholder="如：30 分钟"></div>
+      <div class="field"><label>作业类型（AI 识别）</label><input type="text" id="hwKind" placeholder="如：口算练习 / 单元测试"></div>
     </div>
     <div class="field"><label>提交方式</label>
       <div style="display:flex;gap:20px;">
         <label style="font-weight:500;"><input type="radio" name="hwMode" value="online" checked> 在线作答</label>
-        <label style="font-weight:500;"><input type="radio" name="hwMode" value="photo"> 拍照上传</label>
+        <label style="font-weight:500;"><input type="radio" name="hwMode" value="photo"> 图片作业（家长拍照上传）</label>
       </div>
     </div>
-    <div class="field"><label>题型</label>
-      <div style="display:flex;gap:20px;flex-wrap:wrap;">
-        <label style="font-weight:500;"><input type="checkbox" value="short" checked> 简答题</label>
-        <label style="font-weight:500;"><input type="checkbox" value="choice" checked> 选择题</label>
-        <label style="font-weight:500;"><input type="checkbox" value="fill" checked> 填空题</label>
-        <label style="font-weight:500;"><input type="checkbox" value="judge"> 判断题</label>
-      </div>
-    </div>
-    <div class="field"><label>题目设置</label>
-      <div id="qList" style="display:flex;flex-direction:column;gap:10px;">
-        <div class="q-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:10px 12px;">
-          <select class="q-type" style="width:96px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px;font-size:0.84rem;background:#fff;"><option value="choice">选择题</option><option value="fill">填空题</option><option value="judge">判断题</option><option value="short">简答题</option></select>
-          <input class="q-content" placeholder="题目内容" style="flex:1;min-width:200px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.84rem;">
-          <input class="q-answer" placeholder="正确答案" style="width:150px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.84rem;">
-          <input class="q-score" type="number" value="5" style="width:64px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px;font-size:0.84rem;">
-          <button type="button" class="btn btn-danger btn-sm q-del"><i class="fas fa-xmark"></i></button>
-        </div>
-      </div>
+    <div class="field"><label>题目设置（可编辑：题型 / 题干 / 答案 / 分值 / 选项 / 解析）</label>
+      <div id="qList" style="display:flex;flex-direction:column;gap:10px;"></div>
       <button type="button" class="btn btn-ghost btn-sm" id="addQ" style="margin-top:10px;"><i class="fas fa-plus"></i>添加题目</button>
-      <div style="font-size:0.76rem;color:var(--text-mute);margin-top:6px;">选择题/判断题的「正确答案」填写选项字母或「正确/错误」，选项按系统默认（选择 A-D / 判断 正确·错误）。</div>
+      <div style="font-size:0.76rem;color:var(--text-mute);margin-top:6px;">选择题/判断题的「正确答案」填写选项字母或「正确/错误」；选项用逗号分隔，如 <code>A. 1,B. 2,C. 3</code>。</div>
     </div>
     <button class="btn btn-primary" id="hwSubmit" style="justify-content:center;"><i class="fas fa-paper-plane"></i>发布作业</button>
   </div>`;
@@ -219,20 +216,71 @@ function teacherHomework(user) {
 
   // 题目编辑器
   var qList = document.getElementById('qList');
-  function qRow(){
+  var TYPE_LABEL = { choice: '选择题', fill: '填空题', judge: '判断题', short: '简答题' };
+  function qRow(q){
+    q = q || {};
     var div = document.createElement('div');
     div.className = 'q-row';
-    div.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:10px 12px;';
-    div.innerHTML = '<select class="q-type" style="width:96px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px;font-size:0.84rem;background:#fff;"><option value="choice">选择题</option><option value="fill">填空题</option><option value="judge">判断题</option><option value="short">简答题</option></select>' +
+    div.style.cssText = 'background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;';
+    var line1 = document.createElement('div');
+    line1.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;';
+    var optHtml = ['choice','fill','judge','short'].map(function(t){
+      return '<option value="' + t + '"' + (q.type === t ? ' selected' : '') + '>' + TYPE_LABEL[t] + '</option>';
+    }).join('');
+    line1.innerHTML = '<select class="q-type" style="width:96px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px;font-size:0.84rem;background:#fff;">' + optHtml + '</select>' +
       '<input class="q-content" placeholder="题目内容" style="flex:1;min-width:200px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.84rem;">' +
-      '<input class="q-answer" placeholder="正确答案" style="width:150px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.84rem;">' +
-      '<input class="q-score" type="number" value="5" style="width:64px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px;font-size:0.84rem;">' +
+      '<input class="q-answer" placeholder="正确答案" style="width:120px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.84rem;">' +
+      '<input class="q-score" type="number" value="' + (q.score || 5) + '" style="width:64px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px;font-size:0.84rem;">' +
       '<button type="button" class="btn btn-danger btn-sm q-del"><i class="fas fa-xmark"></i></button>';
+    div.appendChild(line1);
+    var line2 = document.createElement('div');
+    line2.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;';
+    line2.innerHTML = '<input class="q-options" placeholder="选项（选择题用，逗号分隔，如 A. 1,B. 2）" style="flex:1;min-width:180px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.82rem;">' +
+      '<input class="q-analysis" placeholder="解析 / 解题步骤（可选）" style="flex:2;min-width:240px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.82rem;">';
+    div.appendChild(line2);
+    if (q.content) div.querySelector('.q-content').value = q.content;
+    if (q.answer) div.querySelector('.q-answer').value = q.answer;
+    if (q.analysis) div.querySelector('.q-analysis').value = q.analysis;
+    if (q.options) div.querySelector('.q-options').value = Array.isArray(q.options) ? q.options.join(',') : q.options;
     div.querySelector('.q-del').addEventListener('click', function(){ div.remove(); });
     return div;
   }
+  qList.appendChild(qRow());
   var addQ = document.getElementById('addQ');
   if (addQ) addQ.addEventListener('click', function(){ qList.appendChild(qRow()); });
+
+  // AI 识别试卷 / 练习题 → 填充表单
+  var aiFile = document.getElementById('hwAiFile');
+  if (aiFile) aiFile.addEventListener('change', function(){
+    var f = aiFile.files && aiFile.files[0];
+    if (!f) return;
+    var st = document.getElementById('hwAiStatus');
+    st.textContent = 'AI 识别中… 正在解析试卷，请稍候'; st.style.color = '#2563eb';
+    var fr = new FileReader();
+    fr.onload = function(){
+      fetch('/api/homework/ai-parse', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: fr.result }) })
+      .then(function(r){ return r.json(); }).then(function(d){
+        if (!d.success) { st.textContent = '识别失败：' + (d.error || ''); st.style.color = '#dc2626'; return; }
+        var dr = d.draft || {};
+        document.getElementById('hwTitle').value = dr.title || document.getElementById('hwTitle').value;
+        document.getElementById('hwKind').value = dr.homework_type || '';
+        document.getElementById('hwScore').value = dr.total_score || 100;
+        if (dr.subject_id) document.getElementById('hwSubject').value = dr.subject_id;
+        var mode = document.querySelector('input[name=hwMode][value=photo]'); if (mode) mode.checked = true;
+        if (d.image_path) document.getElementById('hwPaperImage').value = d.image_path;
+        qList.innerHTML = '';
+        (dr.questions || []).forEach(function(q){ qList.appendChild(qRow(q)); });
+        var box = document.getElementById('hwAiResult');
+        box.style.display = 'block';
+        box.innerHTML = '<div style="background:#eef6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 12px;font-size:0.84rem;color:#1e40af;line-height:1.7;">' +
+          '<b>AI 识别完成：</b>' + (dr.homework_type || '—') + ' · ' + (dr.grade || '—') + ' · ' + (dr.subject || '—') + ' · 共 ' + (dr.questions || []).length + ' 题 · ' + (dr.total_score || 100) + ' 分' +
+          (dr.summary ? '<br>' + dr.summary : '') +
+          '<br><span style="color:#64748b;">已自动填入表单（含作业类型、题目、答案、解析），请逐项检查，可修改后发布。</span></div>';
+        st.textContent = '已识别 ' + (dr.questions || []).length + ' 题，请检查后发布'; st.style.color = '#059669';
+      }).catch(function(){ st.textContent = '网络错误'; st.style.color = '#dc2626'; });
+    };
+    fr.readAsDataURL(f);
+  });
 
   // 发布作业
   var sub = document.getElementById('hwSubmit');
@@ -244,13 +292,18 @@ function teacherHomework(user) {
       var content = r.querySelector('.q-content').value.trim();
       var answer = r.querySelector('.q-answer').value.trim();
       if (!content) return;
+      var optRaw = r.querySelector('.q-options') ? r.querySelector('.q-options').value.trim() : '';
+      var options = optRaw ? optRaw.split(/[,，\n]/).map(function(s){ return s.trim(); }).filter(Boolean) : [];
       questions.push({
         type: r.querySelector('.q-type').value,
         content: content,
         answer: answer,
         score: parseInt(r.querySelector('.q-score').value || '5', 10),
+        options: options,
+        analysis: r.querySelector('.q-analysis') ? r.querySelector('.q-analysis').value.trim() : '',
       });
     });
+    if (!questions.length) { alert('请至少添加一道题目'); return; }
     var modeEl = document.querySelector('input[name=hwMode]:checked');
     var payload = {
       title: title,
@@ -259,6 +312,7 @@ function teacherHomework(user) {
       deadline: document.getElementById('hwDeadline').value || '',
       total_score: document.getElementById('hwScore').value || 100,
       mode: modeEl ? modeEl.value : 'online',
+      paper_image: document.getElementById('hwPaperImage').value || '',
       questions: questions,
     };
     sub.disabled = true; sub.textContent = '发布中…';
@@ -723,14 +777,21 @@ function teacherHomeworkDetail(user, id) {
       <td style="min-width:120px;">${pbar(pct, pct >= 85 ? 'green' : (pct < 60 ? 'warn' : ''))}</td>
       <td>${badge(stLabel, stColor)}</td>
       <td style="color:var(--text-mute);">${escapeHtml(fmtDate(s.submitted_at))}</td>
+      <td><a class="btn btn-ghost btn-sm" href="/teacher/scan/student?id=${s.id}"><i class="fas fa-eye"></i>查看原卷</a></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="6">${emptyState('暂无学生提交')}</td></tr>`;
+  }).join('') : `<tr><td colspan="7">${emptyState('暂无学生提交')}</td></tr>`;
+
+  const submittedIds = new Set(subs.map((s) => s.student_id));
+  const pendingStudents = db.prepare("SELECT id, name FROM users WHERE role = 'student' AND class_id = ? ORDER BY student_no").all(hw.class_id).filter((s) => !submittedIds.has(s.id));
+  const pendingHtml = pendingStudents.length
+    ? pendingStudents.map((s) => `<span class="badge badge-amber" style="margin:4px 6px 0 0;">${escapeHtml(s.name)}</span>`).join('')
+    : `<span style="color:var(--green);font-size:0.86rem;"><i class="fas fa-circle-check"></i> 全班已提交</span>`;
 
   const body = `
   <div class="page-head">
     <div>
       <div class="ph-title">${escapeHtml(hw.title)}</div>
-      <div class="ph-desc">${escapeHtml(subj ? subj.name : '—')} · ${escapeHtml(cls ? cls.name : '—')} · 截止 ${escapeHtml(fmtDate(hw.deadline))} · ${escapeHtml(hw.type === 'photo' ? '拍照上传' : '在线作答')}</div>
+      <div class="ph-desc">${escapeHtml(subj ? subj.name : '—')} · ${escapeHtml(cls ? cls.name : '—')} · 截止 ${escapeHtml(fmtDate(hw.deadline))} · ${escapeHtml(hw.type === 'photo' ? '图片作业（家长拍照上传）' : '在线作答')}</div>
     </div>
     <a class="btn btn-outline" href="/teacher/homework"><i class="fas fa-arrow-left"></i>返回列表</a>
   </div>
@@ -742,6 +803,17 @@ function teacherHomeworkDetail(user, id) {
     ${kpiCard({ label: '平均分', value: avgScore, icon: 'fa-chart-line', bg: '#f59e0b' })}
   </div>
 
+  <div class="card" style="margin-bottom:16px;">
+    <div class="card-title"><i class="fas fa-bolt" style="color:#10b981;"></i> 完成情况（每 5 秒自动同步） <span id="hwSyncTip" style="font-weight:400;font-size:0.76rem;color:var(--text-mute);margin-left:8px;">刚刚同步</span></div>
+    <div style="font-size:0.9rem;color:var(--text-sub);">已提交 <b id="hwDoneNum">${submitted}</b> / ${studentsInClass} 人 · 未提交 <b id="hwPendingNum">${pendingStudents.length}</b> 人</div>
+    <div id="hwPendingList" style="margin-top:8px;">${pendingHtml}</div>
+  </div>
+
+  ${hw.paper_image ? `<div class="card" style="margin-bottom:16px;">
+    <div class="card-title"><i class="fas fa-image"></i>作业原卷（教师上传的试卷 / 练习题）</div>
+    <img src="${escapeHtml(hw.paper_image)}" alt="作业原卷" style="max-width:520px;width:100%;border-radius:12px;border:1px solid var(--border-subtle);display:block;">
+  </div>` : ''}
+
   <div class="grid-2">
     <div class="card">
       <div class="card-title"><i class="fas fa-circle-question"></i>题目列表</div>
@@ -750,13 +822,30 @@ function teacherHomeworkDetail(user, id) {
     <div class="card">
       <div class="card-title"><i class="fas fa-user-check"></i>学生提交</div>
       <div class="table-wrap"><table class="tbl">
-        <thead><tr><th>学生</th><th>学号</th><th>得分</th><th>正确率</th><th>状态</th><th>提交时间</th></tr></thead>
+        <thead><tr><th>学生</th><th>学号</th><th>得分</th><th>正确率</th><th>状态</th><th>提交时间</th><th>操作</th></tr></thead>
         <tbody>${subRows}</tbody>
       </table></div>
     </div>
   </div>`;
 
-  return pageShell({ user, role: 'teacher', title: hw.title, active: 'homework', body });
+  const extraJs = `<script>
+  (function(){
+    var last = ${submitted};
+    function refresh(){
+      fetch('/api/homework/progress', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ homework_id: ${hw.id} }) })
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          if (!d.success) return;
+          var tip = document.getElementById('hwSyncTip');
+          if (tip) tip.textContent = '刚刚同步 ' + new Date().toTimeString().slice(0,8);
+          if (d.submitted !== last) { location.reload(); }
+        }).catch(function(){});
+    }
+    setInterval(refresh, 5000);
+  })();
+  </script>`;
+
+  return pageShell({ user, role: 'teacher', title: hw.title, active: 'homework', body, extraJs });
 }
 
 // ---------- 分发器 ----------

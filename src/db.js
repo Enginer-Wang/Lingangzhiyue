@@ -261,6 +261,13 @@ function createSchema() {
     analysis TEXT
   );
   `);
+
+  // 轻量迁移：给已存在的旧库补列（不改动历史数据）
+  const ensureCol = (table, col, def) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+  };
+  ensureCol('homework', 'paper_image', 'TEXT'); // 教师上传的试卷/练习题原图（图片作业）
 }
 
 function seed() {

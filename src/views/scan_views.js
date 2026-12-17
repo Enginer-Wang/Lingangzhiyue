@@ -232,7 +232,8 @@ function teacherScanStudent(user, submissionId) {
   const student = db.prepare('SELECT * FROM users WHERE id = ?').get(sub.student_id);
   const homework = db.prepare('SELECT * FROM homework WHERE id = ?').get(sub.homework_id);
   const scanTask = db.prepare('SELECT id FROM scan_tasks WHERE homework_id = ? ORDER BY id DESC LIMIT 1').get(sub.homework_id);
-  return scanDetailPage({ user, role: 'teacher', title: (homework ? homework.title : '扫描批改') + ' · 学生详情', active: 'scan', submission: { ...sub, total: homework ? homework.total_score : 100 }, student, showAnswer: true, backHref: '/teacher/scan/class?id=' + (scanTask ? scanTask.id : 1) });
+  const backHref = scanTask ? ('/teacher/scan/class?id=' + scanTask.id) : (homework ? ('/teacher/homework/detail?id=' + homework.id) : '/teacher/homework');
+  return scanDetailPage({ user, role: 'teacher', title: (homework ? homework.title : '扫描批改') + ' · 学生详情', active: scanTask ? 'scan' : 'homework', submission: { ...sub, total: homework ? homework.total_score : 100 }, student, showAnswer: true, backHref });
 }
 
 // ---------- 学生查看自己的扫描结果（只显示对错+步骤，不显示答案） ----------
