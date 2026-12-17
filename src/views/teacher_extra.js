@@ -157,50 +157,64 @@ function teacherHomework(user, dateSel) {
 
   const form = `
   <div class="card hidden" id="createPanel" style="margin-top:16px;">
-    <div class="card-title"><i class="fas fa-pen-to-square"></i>创建作业</div>
+    <div class="hw-cr-head">
+      <div class="ic"><i class="fas fa-pen-to-square"></i></div>
+      <div>
+        <div class="t">创建作业</div>
+        <div class="s">填写作业信息并设置题目，发布后学生端 / 家长端即可看到</div>
+      </div>
+    </div>
 
-    <div style="background:#f8fbff;border:1px solid #dbeafe;border-radius:14px;padding:14px 16px;margin-bottom:14px;">
-      <div style="font-weight:700;margin-bottom:8px;"><i class="fas fa-wand-magic-sparkles" style="color:#2563eb;"></i> AI 识别试卷 / 练习题（可选）</div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+    <div class="hw-upload-grid">
+      <label class="hw-upload">
+        <span class="ico"><i class="fas fa-wand-magic-sparkles"></i></span>
+        <span style="flex:1;min-width:0;">
+          <span class="tt">AI 识别试卷 / 练习题</span><span class="hw-tag">可选</span>
+          <span class="dd">上传试卷或练习题照片，DeepSeek 自动识别作业类型 / 题目 / 答案 / 解析并填入下方表单。</span>
+          <span class="go"><i class="fas fa-cloud-arrow-up"></i>选择图片</span>
+          <span class="st" id="hwAiStatus"></span>
+        </span>
         <input type="file" id="hwAiFile" accept="image/*">
-        <span id="hwAiStatus" style="font-size:0.84rem;color:var(--text-sub);"></span>
-      </div>
-      <div style="font-size:0.78rem;color:var(--text-mute);margin-top:6px;">上传试卷或练习题照片 → DeepSeek 视觉模型识别「作业类型 / 题目 / 答案 / 解析」并自动填入下方表单 → 老师检查修改后发布。</div>
-      <div id="hwAiResult" style="margin-top:10px;display:none;"></div>
-      <input type="hidden" id="hwPaperImage" value="">
-    </div>
-
-    <div style="background:#fffaf0;border:1px solid #fde68a;border-radius:14px;padding:14px 16px;margin-bottom:14px;">
-      <div style="font-weight:700;margin-bottom:8px;"><i class="fas fa-check-double" style="color:#d97706;"></i> 上传标准答案（可选 · AI 记录参考）</div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      </label>
+      <label class="hw-upload ans">
+        <span class="ico"><i class="fas fa-check-double"></i></span>
+        <span style="flex:1;min-width:0;">
+          <span class="tt">上传标准答案</span><span class="hw-tag">AI 记录参考</span>
+          <span class="dd">上传教师用书答案 / 手写标准答案照片，AI 回填每题「正确答案」与解析，批改家长上传的学生作业时作参考。</span>
+          <span class="go"><i class="fas fa-cloud-arrow-up"></i>选择图片</span>
+          <span class="st" id="hwAnsStatus"></span>
+        </span>
         <input type="file" id="hwAnsFile" accept="image/*">
-        <span id="hwAnsStatus" style="font-size:0.84rem;color:var(--text-sub);"></span>
-      </div>
-      <div style="font-size:0.78rem;color:var(--text-mute);margin-top:6px;">上传教师用书答案 / 手写标准答案照片 → AI 识别后将「正确答案」与「解析」自动填入下方题目 → 家长上传孩子当天作业照片时，AI 按此标准答案逐题批改。</div>
-      <input type="hidden" id="hwAnsImage" value="">
+      </label>
     </div>
+    <div id="hwAiResult" style="margin-bottom:14px;display:none;"></div>
+    <input type="hidden" id="hwPaperImage" value="">
+    <input type="hidden" id="hwAnsImage" value="">
 
     <div class="grid-2">
-      <div class="field"><label>作业标题</label><input type="text" id="hwTitle" placeholder="如：Unit 3 词汇巩固练习"></div>
-      <div class="field"><label>截止时间</label><input type="datetime-local" id="hwDeadline"></div>
-      <div class="field"><label>学科</label><select id="hwSubject">${subjOpts}</select></div>
-      <div class="field"><label>班级</label><select id="hwClass">${classOpts}</select></div>
-      <div class="field"><label>满分</label><input type="number" id="hwScore" value="100"></div>
+      <div class="field"><label>作业标题<span class="hw-req">*</span></label><input type="text" id="hwTitle" placeholder="如：Unit 3 词汇巩固练习"></div>
+      <div class="field"><label>截止时间<span class="hw-req">*</span></label><input type="datetime-local" id="hwDeadline"></div>
+      <div class="field"><label>学科<span class="hw-req">*</span></label><select id="hwSubject">${subjOpts}</select></div>
+      <div class="field"><label>班级<span class="hw-req">*</span></label><select id="hwClass">${classOpts}</select></div>
+      <div class="field"><label>满分</label><input type="number" id="hwScore" value="100" min="1"></div>
       <div class="field"><label>预计用时</label><input type="text" id="hwDuration" placeholder="如：30 分钟"></div>
       <div class="field"><label>作业类型</label><input type="text" id="hwKind" list="hwKindList" placeholder="如：口算练习 / 单元测试"><datalist id="hwKindList"><option value="日常作业"><option value="口算练习"><option value="单元测试"><option value="期中考试"><option value="期末考试"><option value="假期作业"><option value="作文"><option value="实践作业"></datalist></div>
     </div>
-    <div class="field"><label>提交方式</label>
-      <div style="display:flex;gap:20px;">
-        <label style="font-weight:500;"><input type="radio" name="hwMode" value="online" checked> 在线作答</label>
-        <label style="font-weight:500;"><input type="radio" name="hwMode" value="photo"> 图片作业（家长拍照上传）</label>
+    <div class="field"><label>提交方式<span class="hw-req">*</span></label>
+      <div class="hw-mode">
+        <label><input type="radio" name="hwMode" value="online" checked><span class="hw-rdot"></span><span class="md"><span>在线作答</span><span class="mdc">学生在系统内逐题作答，自动批改</span></span></label>
+        <label><input type="radio" name="hwMode" value="photo"><span class="hw-rdot"></span><span class="md"><span>图片作业（家长拍照上传）</span><span class="mdc">家长拍照提交，AI 按标准答案逐题批改</span></span></label>
       </div>
     </div>
-    <div class="field"><label>题目设置（可编辑：题型 / 题干 / 答案 / 分值 / 选项 / 解析）</label>
+    <div class="field"><label>题目设置<span class="hw-req">*</span> <span style="font-weight:400;color:var(--text-mute);font-size:0.76rem;">可编辑：题型 / 题干 / 答案 / 分值 / 选项 / 解析</span></label>
       <div id="qList" style="display:flex;flex-direction:column;gap:10px;"></div>
-      <button type="button" class="btn btn-ghost btn-sm" id="addQ" style="margin-top:10px;"><i class="fas fa-plus"></i>添加题目</button>
+      <button type="button" class="btn btn-ghost btn-sm hw-addq" id="addQ" style="margin-top:10px;"><i class="fas fa-plus"></i>添加题目</button>
       <div style="font-size:0.76rem;color:var(--text-mute);margin-top:6px;">选择题/判断题的「正确答案」填写选项字母或「正确/错误」；选项用逗号分隔，如 <code>A. 1,B. 2,C. 3</code>。</div>
     </div>
-    <button class="btn btn-primary" id="hwSubmit" style="justify-content:center;"><i class="fas fa-paper-plane"></i>发布作业</button>
+    <div class="hw-cr-actions">
+      <button type="button" class="btn btn-ghost" id="hwCancel">取消</button>
+      <button type="button" class="btn btn-primary" id="hwSubmit"><i class="fas fa-paper-plane"></i>发布作业</button>
+    </div>
   </div>`;
 
   const body = `
@@ -214,7 +228,7 @@ function teacherHomework(user, dateSel) {
   <div class="card" style="padding:12px 16px;margin-bottom:12px;">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <span style="font-weight:600;font-size:0.88rem;"><i class="fas fa-calendar-day" style="color:#2563eb;"></i> 作业日期</span>
-      <input type="date" value="${escapeHtml(isAll ? today : sel)}" onchange="location.href='/teacher/homework?date='+this.value" style="border:1.5px solid #e2e8f0;border-radius:10px;padding:7px 10px;font-family:inherit;font-size:0.86rem;">
+      <input type="date" class="hw-date-input" value="${escapeHtml(isAll ? today : sel)}" onchange="location.href='/teacher/homework?date='+this.value">
       <a class="btn btn-ghost btn-sm" href="/teacher/homework?date=${today}" style="${!isAll && sel === today ? 'border-color:#2563eb;color:#2563eb;' : ''}">今天</a>
       <a class="btn btn-ghost btn-sm" href="/teacher/homework?date=all" style="${isAll ? 'border-color:#2563eb;color:#2563eb;' : ''}">全部历史</a>
       <span style="color:var(--text-mute);font-size:0.8rem;">当前显示：${isAll ? '全部历史作业' : (sel === today ? '今天的作业' : sel + ' 的作业')}（共 ${rows.length} 份）</span>
@@ -229,7 +243,58 @@ function teacherHomework(user, dateSel) {
   </div>
   ${form}`;
 
-  const extraCss = `<style>.hidden{display:none!important;}</style>`;
+  const extraCss = `<style>
+  .hidden{display:none!important;}
+  .hw-cr-head{display:flex;align-items:center;gap:12px;margin-bottom:16px;}
+  .hw-cr-head .ic{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#4f7cf7,#667eea);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1rem;box-shadow:0 10px 20px -10px rgba(79,124,247,.6);flex:none;}
+  .hw-cr-head .t{font-weight:800;font-size:1.05rem;color:var(--text-dark,#1e293b);}
+  .hw-cr-head .s{font-size:0.78rem;color:var(--text-mute);margin-top:2px;}
+  .hw-upload-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;}
+  @media(max-width:860px){.hw-upload-grid{grid-template-columns:1fr;}}
+  .hw-upload{position:relative;display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1.5px dashed #cbd5e1;border-radius:14px;background:#f8fafc;cursor:pointer;transition:all .2s;margin:0;}
+  .hw-upload:hover{border-color:var(--primary,#4f7cf7);background:#f3f7ff;box-shadow:0 12px 26px -20px rgba(79,124,247,.65);}
+  .hw-upload input[type=file]{display:none;}
+  .hw-upload .ico{width:40px;height:40px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1rem;background:#dbeafe;color:#2563eb;}
+  .hw-upload.ans .ico{background:#fef3c7;color:#b45309;}
+  .hw-upload .tt{font-weight:700;font-size:0.88rem;color:#1e293b;}
+  .hw-upload .hw-tag{font-size:0.68rem;font-weight:600;color:#2563eb;background:#e0ecff;border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:1px;}
+  .hw-upload.ans .hw-tag{color:#b45309;background:#fef3c7;}
+  .hw-upload .dd{display:block;font-size:0.76rem;color:var(--text-mute);line-height:1.6;margin-top:4px;}
+  .hw-upload .go{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:0.8rem;font-weight:700;color:var(--primary,#4f7cf7);}
+  .hw-upload.ans .go{color:#b45309;}
+  .hw-upload .st{display:block;font-size:0.78rem;color:var(--text-sub);margin-top:5px;}
+  .hw-upload.has-file{border-style:solid;border-color:#c7d2fe;background:#f5f8ff;}
+  .hw-req{color:#ef4444;margin-left:3px;}
+  .hw-mode{display:flex;gap:12px;flex-wrap:wrap;}
+  .hw-mode label{flex:1;min-width:190px;display:flex;align-items:center;gap:10px;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;background:#f8fafc;cursor:pointer;margin:0;font-weight:600;font-size:0.86rem;color:var(--text-medium,#475569);transition:all .2s;}
+  .hw-mode label:hover{border-color:#c7d2fe;}
+  .hw-mode input{position:absolute;opacity:0;pointer-events:none;width:0;height:0;padding:0;border:0;}
+  .hw-mode label:has(input:checked){border-color:var(--primary,#4f7cf7);background:#eef4ff;color:#1e40af;box-shadow:0 10px 20px -16px rgba(79,124,247,.6);}
+  .hw-mode .hw-rdot{width:16px;height:16px;border-radius:50%;border:2px solid #cbd5e1;display:inline-flex;align-items:center;justify-content:center;flex:none;background:#fff;position:static;top:auto;right:auto;}
+  .hw-mode label:has(input:checked) .hw-rdot{border-color:var(--primary,#4f7cf7);}
+  .hw-mode label:has(input:checked) .hw-rdot:after{content:'';width:8px;height:8px;border-radius:50%;background:var(--primary,#4f7cf7);display:block;}
+  .hw-mode .md{display:flex;flex-direction:column;line-height:1.35;}
+  .hw-mode .mdc{font-size:0.72rem;font-weight:500;color:var(--text-mute);display:block;margin-top:3px;}
+  .hw-q-row{background:#f8fafc;border:1px solid var(--border,#e2e8f0);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;transition:all .2s;}
+  .hw-q-row:focus-within{border-color:#c7d2fe;background:#fff;box-shadow:0 10px 24px -20px rgba(79,124,247,.75);}
+  .hw-q-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;}
+  .hw-q-row input,.hw-q-row select{border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 11px;font-size:0.82rem;font-family:inherit;background:#fff;outline:none;transition:border-color .15s,box-shadow .15s;color:var(--text-dark,#1e293b);}
+  .hw-q-row input:focus,.hw-q-row select:focus{border-color:var(--primary,#4f7cf7);box-shadow:0 0 0 3px rgba(79,124,247,.14);}
+  .hw-q-row select{appearance:none;-webkit-appearance:none;padding-right:26px;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:14px;}
+  .field .hw-q-type{width:92px;flex:none;}
+  .field .hw-q-content{flex:1;min-width:200px;width:auto;}
+  .field .hw-q-answer{width:110px;flex:none;}
+  .field .hw-q-score{width:62px;flex:none;}
+  .hw-q-unit{font-size:0.76rem;color:var(--text-mute);margin-left:-3px;}
+  .field .hw-q-options{flex:1;min-width:180px;width:auto;}
+  .field .hw-q-analysis{flex:2;min-width:240px;width:auto;}
+  .hw-addq{flex:1;justify-content:center;border:1.5px dashed #c7d2fe;background:#f8faff;color:#4f7cf7;border-radius:12px;font-weight:600;}
+  .hw-addq:hover{background:#eef4ff;border-color:#4f7cf7;color:#4f7cf7;}
+  .hw-cr-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:6px;padding-top:16px;border-top:1px solid var(--border-subtle,#eef1f7);}
+  .hw-cr-actions .btn{padding:11px 22px;}
+  .hw-date-input{border:1.5px solid var(--border,#e2e8f0);border-radius:12px;padding:7px 12px;font-family:inherit;font-size:0.86rem;background:#f8fafc;color:var(--text-dark,#1e293b);outline:none;}
+  .hw-date-input:focus{border-color:var(--primary,#4f7cf7);box-shadow:0 0 0 3px rgba(79,124,247,.14);background:#fff;}
+  </style>`;
   const extraJs = `<script>
 (function(){
   var btn = document.getElementById('toggleCreate');
@@ -245,6 +310,8 @@ function teacherHomework(user, dateSel) {
     if (!panel.classList.contains('hidden')) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   if (panel && location.search.indexOf('ai=1') >= 0) { panel.classList.remove('hidden'); setTimeout(function(){ panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100); }
+  var cancelBtn = document.getElementById('hwCancel');
+  if (cancelBtn) cancelBtn.addEventListener('click', function(){ panel.classList.add('hidden'); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 
   // 题目编辑器
   var qList = document.getElementById('qList');
@@ -252,23 +319,23 @@ function teacherHomework(user, dateSel) {
   function qRow(q){
     q = q || {};
     var div = document.createElement('div');
-    div.className = 'q-row';
-    div.style.cssText = 'background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;';
+    div.className = 'q-row hw-q-row';
     var line1 = document.createElement('div');
-    line1.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;';
+    line1.className = 'hw-q-line';
     var optHtml = ['choice','fill','judge','short'].map(function(t){
       return '<option value="' + t + '"' + (q.type === t ? ' selected' : '') + '>' + TYPE_LABEL[t] + '</option>';
     }).join('');
-    line1.innerHTML = '<select class="q-type" style="width:96px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px;font-size:0.84rem;background:#fff;">' + optHtml + '</select>' +
-      '<input class="q-content" placeholder="题目内容" style="flex:1;min-width:200px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.84rem;">' +
-      '<input class="q-answer" placeholder="正确答案" style="width:120px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.84rem;">' +
-      '<input class="q-score" type="number" value="' + (q.score || 5) + '" style="width:64px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px;font-size:0.84rem;">' +
-      '<button type="button" class="btn btn-danger btn-sm q-del"><i class="fas fa-xmark"></i></button>';
+    line1.innerHTML = '<select class="q-type hw-q-type">' + optHtml + '</select>' +
+      '<input class="q-content hw-q-content" placeholder="题目内容（题干）">' +
+      '<input class="q-answer hw-q-answer" placeholder="正确答案">' +
+      '<input class="q-score hw-q-score" type="number" min="1" value="' + (q.score || 5) + '">' +
+      '<span class="hw-q-unit">分</span>' +
+      '<button type="button" class="btn btn-danger btn-sm q-del" title="删除此题"><i class="fas fa-xmark"></i></button>';
     div.appendChild(line1);
     var line2 = document.createElement('div');
-    line2.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;';
-    line2.innerHTML = '<input class="q-options" placeholder="选项（选择题用，逗号分隔，如 A. 1,B. 2）" style="flex:1;min-width:180px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.82rem;">' +
-      '<input class="q-analysis" placeholder="解析 / 解题步骤（可选）" style="flex:2;min-width:240px;border:1.5px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:0.82rem;">';
+    line2.className = 'hw-q-line';
+    line2.innerHTML = '<input class="q-options hw-q-options" placeholder="选项（选择题用，逗号分隔，如 A. 1,B. 2,C. 3）">' +
+      '<input class="q-analysis hw-q-analysis" placeholder="解析 / 解题步骤（可选）">';
     div.appendChild(line2);
     if (q.content) div.querySelector('.q-content').value = q.content;
     if (q.answer) div.querySelector('.q-answer').value = q.answer;
@@ -286,6 +353,7 @@ function teacherHomework(user, dateSel) {
   if (aiFile) aiFile.addEventListener('change', function(){
     var f = aiFile.files && aiFile.files[0];
     if (!f) return;
+    if (aiFile.parentNode) aiFile.parentNode.classList.add('has-file');
     var st = document.getElementById('hwAiStatus');
     st.textContent = 'AI 识别中… 正在解析试卷，请稍候'; st.style.color = '#2563eb';
     var fr = new FileReader();
@@ -319,6 +387,7 @@ function teacherHomework(user, dateSel) {
   if (ansFile) ansFile.addEventListener('change', function(){
     var f = ansFile.files && ansFile.files[0];
     if (!f) return;
+    if (ansFile.parentNode) ansFile.parentNode.classList.add('has-file');
     var st = document.getElementById('hwAnsStatus');
     st.textContent = 'AI 识别标准答案中… 请稍候'; st.style.color = '#2563eb';
     var qs = [];
