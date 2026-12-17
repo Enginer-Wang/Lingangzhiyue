@@ -1,8 +1,8 @@
 'use strict';
 // ---------- AI 作业分析（真实上传 + DeepSeek 视觉批改）视图 ----------
 const { getDB } = require('../db');
-const { pageShell, kpiCard, badge, pbar, emptyState, avatar } = require('../render');
-const { escapeHtml, fmtDate } = require('../util');
+const { pageShell, kpiCard, badge, pbar, emptyState, avatar, KATEX_CSS, KATEX_JS } = require('../render');
+const { escapeHtml, fmtDate, sanitizeSvg } = require('../util');
 const ds = require('../deepseek');
 const { analyzeScan, liveScan, sweepStale } = require('../ai_scan');
 
@@ -16,6 +16,32 @@ const SCAN_STATUS = {
   interrupted: ['已中断', 'gray'],
   failed: ['分析失败', 'red'],
 };
+
+// 解题步骤（JSON 数组）→ 有序列表
+function stepsHtml(raw) {
+  let steps = [];
+  try { steps = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { steps = []; }
+  if (!Array.isArray(steps) || !steps.length) return '';
+  return `<div class="ai-steps"><div class="ai-sec-t"><i class="fas fa-list-ol"></i> 解题步骤</div>
+    <ol>${steps.map((s) => `<li>${esc(String(s))}</li>`).join('')}</ol></div>`;
+}
+
+// 图形 / 辅助线 SVG（清洗后）→ 视图
+function diagramHtml(raw) {
+  const svg = sanitizeSvg(raw);
+  if (!svg) return '';
+  return `<div class="ai-figure"><div class="ai-sec-t"><i class="fas fa-shapes"></i> 图形 / 辅助线示意</div><div class="ai-diagram">${svg}</div></div>`;
+}
+
+// 公式渲染（KaTeX）+ 步骤 / 图形样式
+const AI_MATH_CSS = KATEX_CSS + `<style>
+.ai-steps{margin-top:8px;background:#f8fafc;border:1px solid var(--border-subtle);border-radius:10px;padding:10px 14px;}
+.ai-steps ol{margin:0;padding-left:20px;font-size:0.84rem;line-height:1.85;color:#334155;}
+.ai-sec-t{font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:5px;}
+.ai-figure{margin-top:10px;border:1px solid var(--border-subtle);border-radius:10px;padding:10px 14px;background:#fff;}
+.ai-diagram svg{max-width:100%;height:auto;display:block;margin:0 auto;}
+.ai-diagram text{font-family:inherit;}
+</style>`;
 
 // ---------- 上传页 ----------
 function teacherAiCheck(user) {
@@ -302,7 +328,7 @@ function teacherAiReport(user, id) {
     </table></div>
   </div>`;
 
-  return pageShell({ user, role: 'teacher', title: 'AI 分析报告', active: 'ai_check', body });
+  return pageShell({ user, role: 'teacher', title: 'AI 分析报告', active: 'ai_check', body, extraCss: KATEX_CSS, extraJs: KATEX_JS });
 }
 
 // ---------- 单个学生原卷 ----------
@@ -330,6 +356,8 @@ function teacherAiItem(user, id) {
         </div>
       </div>
       ${q.analysis ? `<div style="margin-top:8px;background:#f8faff;border-left:3px solid var(--primary);border-radius:8px;padding:10px 14px;font-size:0.84rem;color:#374151;line-height:1.7;"><b style="color:var(--primary);">AI 解析</b>　${esc(q.analysis)}</div>` : ''}
+      ${stepsHtml(q.steps)}
+      ${diagramHtml(q.diagram)}
     </div>`).join('') || emptyState('暂无题目');
 
   const body = `
@@ -360,7 +388,7 @@ function teacherAiItem(user, id) {
     </div>
   </div>`;
 
-  return pageShell({ user, role: 'teacher', title: '原卷详情', active: 'ai_check', body });
+  return pageShell({ user, role: 'teacher', title: '原卷详情', active: 'ai_check', body, extraCss: AI_MATH_CSS, extraJs: KATEX_JS });
 }
 
 module.exports = { teacherAiCheck, teacherAiReport, teacherAiItem };

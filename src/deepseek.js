@@ -118,6 +118,8 @@ function normalizeResult(obj) {
       correct_answer: String(p.correct_answer || p.right_answer || p.answer_correct || '').trim(),
       is_correct: normBool(p.is_correct != null ? p.is_correct : p.correct),
       analysis: String(p.analysis || p.explanation || p.solution || '').trim(),
+      steps: Array.isArray(p.steps) ? p.steps.map(String).slice(0, 15) : (typeof p.steps === 'string' && p.steps.trim() ? [p.steps.trim()] : []),
+      diagram: String(p.diagram_svg || p.diagram || p.svg || '').trim(),
     });
   });
   return out;
@@ -153,12 +155,15 @@ ${tip ? '学科批改要点：' + tip : ''}
   "problems": [
     {
       "no": 1,
-      "question_type": "题型（如 填空 / 选择 / 默写 / 阅读 / 简答 / 计算）",
+      "question_type": "题型（如 选择 / 填空 / 判断 / 计算 / 解答 / 证明 / 默写 / 阅读 / 简答 / 实验 / 材料分析）",
       "expression": "完整题干（不含学生手写答案）；数学算式如 24÷8；语文如 床前明月光，________。",
       "student_answer": "学生写下的答案",
       "correct_answer": "正确答案",
       "is_correct": true,
-      "analysis": "一句简短的解题思路或错因（中文）"
+      "analysis": "一句简短的解题思路或错因（中文）",
+      "steps": ["第 1 步……", "第 2 步……"],
+      "diagram_svg": "可选：题目含几何图形 / 函数图象 / 物理示意图 / 电路图 / 需要辅助线时，给出一段简洁的 SVG（只有 <svg>…</svg>，viewBox=0 0 320 220），用 line / path / circle / polygon / text 等画出图形并标注字母与条件，辅助线用虚线；没有图形就留空字符串",
+      "diagram_desc": "可选：图形或辅助线的文字说明"
     }
   ],
   "summary": "一句总体评价",
@@ -172,8 +177,11 @@ ${tip ? '学科批改要点：' + tip : ''}
 5. 若某题字迹无法辨认，student_answer 填 "无法辨认"，is_correct 填 false。
 6. 只批改学生实际写了作答的题目，空白题不要列。
 7. 这是任何学科的作业都要认真批改：语文、英语、物理、化学、生物、历史、地理、道法、科学等都要逐题给出结果，不要因为不是数学口算就拒绝批改。
-8. 确实没有任何可批改题目时，problems 返回 []，并在 summary 里说明原因。
-9. 必须输出合法 JSON。`;
+8. 不论题型（选择 / 填空 / 判断 / 计算 / 解答 / 证明 / 阅读理解 / 作文 / 实验 / 材料分析 / 识图题）与难度（基础题 / 提高题 / 压轴题），都要逐题分析并给出答案与解析；难题给出完整解题步骤。
+9. 数学、物理、化学等学科的公式请用 LaTeX 写在 $...$ 中（如 $x^2$、$\\frac{a}{b}$、$\\sqrt{2}$、$\\mathrm{H_2SO_4}$、$v=\\frac{s}{t}$）；化学式也可用 Unicode 下标。
+10. steps 是解题步骤（证明题/几何题要写清推理或作辅助线的说明）；diagram_svg 仅在题目含图形/图象/装置/需要辅助线时给出，必须是合法 SVG，没有则 ""。
+11. 确实没有任何可批改题目时，problems 返回 []，并在 summary 里说明原因。
+12. 必须输出合法 JSON。`;
 }
 
 // 识别并批改一张学生作业照片（subject/taskTitle 用于按学科与分析任务名称批改）
@@ -190,7 +198,7 @@ async function analyzeHomeworkPhoto({ dataUrl, subjectContext, subject, taskTitl
     },
   ];
   const t0 = Date.now();
-  const r = await chatCompletion(messages, { max_tokens: 4000, json: true, timeoutMs });
+  const r = await chatCompletion(messages, { max_tokens: 6000, json: true, timeoutMs });
   const parsed = extractJson(r.content);
   if (!parsed) {
     // 兜底：让模型只回 JSON（不带思考）
@@ -271,7 +279,7 @@ async function parseHomeworkImage({ dataUrl, timeoutMs }) {
     { role: 'user', content: [{ type: 'text', text: PARSE_PROMPT }, { type: 'image_url', image_url: { url: dataUrl } }] },
   ];
   const t0 = Date.now();
-  const r = await chatCompletion(messages, { max_tokens: 4000, json: true, timeoutMs: timeoutMs || 180000 });
+  const r = await chatCompletion(messages, { max_tokens: 6000, json: true, timeoutMs: timeoutMs || 180000 });
   const parsed = extractJson(r.content);
   if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
   const out = normalizeParsed(parsed);
@@ -317,7 +325,7 @@ async function gradePhotoSubmission({ dataUrl, questions, timeoutMs }) {
     { role: 'user', content: [{ type: 'text', text: PHOTO_GRADE_HEAD + '\n' + list }, { type: 'image_url', image_url: { url: dataUrl } }] },
   ];
   const t0 = Date.now();
-  const r = await chatCompletion(messages, { max_tokens: 4000, json: true, timeoutMs: timeoutMs || 180000 });
+  const r = await chatCompletion(messages, { max_tokens: 6000, json: true, timeoutMs: timeoutMs || 180000 });
   const parsed = extractJson(r.content);
   if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
   const answers = (Array.isArray(parsed.answers) ? parsed.answers : []).map((a, i) => ({
@@ -391,12 +399,15 @@ const FREE_ANALYZE_PROMPT = `你是一位有耐心、经验丰富的中小学老
   "problems": [
     {
       "no": 1,
-      "question_type": "题型（如 填空 / 选择 / 默写 / 阅读 / 简答 / 计算）",
+      "question_type": "题型（如 选择 / 填空 / 判断 / 计算 / 解答 / 证明 / 默写 / 阅读 / 简答 / 实验 / 材料分析）",
       "content": "完整题干（如 24÷8 = ____ / 床前明月光，________。）",
       "student_answer": "3",
       "correct_answer": "3",
       "is_correct": true,
-      "analysis": "一句简短的解题思路或错因"
+      "analysis": "一句简短的解题思路或错因",
+      "steps": ["第 1 步……", "第 2 步……"],
+      "diagram_svg": "可选：题目含几何图形 / 函数图象 / 物理示意图 / 电路图 / 需要辅助线时，给出一段简洁的 SVG（只有 <svg>…</svg>，viewBox=0 0 320 220），用 line / path / circle / polygon / text 等画出图形并标注字母与条件，辅助线用虚线；没有图形就留空字符串",
+      "diagram_desc": "可选：图形或辅助线的文字说明"
     }
   ],
   "summary": "一句总体评价",
@@ -409,7 +420,10 @@ const FREE_ANALYZE_PROMPT = `你是一位有耐心、经验丰富的中小学老
 4. 字迹无法辨认：student_answer 填 "无法辨认"，is_correct 填 false。
 5. 只批改学生实际写了作答的题目，空白题不用列出。
 6. 这是任何学科的作业都要认真批改：语文、英语、物理、化学、生物、历史、地理、道法、科学等都要逐题给出结果，不要因为不是数学口算就拒绝批改。
-7. 必须输出合法 JSON。`;
+7. 不论题型（选择 / 填空 / 判断 / 计算 / 解答 / 证明 / 阅读理解 / 作文 / 实验 / 材料分析 / 识图题）与难度（基础题 / 提高题 / 压轴题），都要逐题分析并给出答案与解析；难题给出完整解题步骤。
+8. 数学、物理、化学等学科的公式请用 LaTeX 写在 $...$ 中（如 $x^2$、$\\frac{a}{b}$、$\\sqrt{2}$、$\\mathrm{H_2SO_4}$、$v=\\frac{s}{t}$）；化学式也可用 Unicode 下标。
+9. steps 是解题步骤（证明题/几何题要写清推理或作辅助线的说明）；diagram_svg 仅在题目含图形/图象/装置/需要辅助线时给出，必须是合法 SVG，没有则 ""。
+10. 必须输出合法 JSON。`;
 
 function normalizeFreeProblems(arr) {
   const out = [];
@@ -423,6 +437,8 @@ function normalizeFreeProblems(arr) {
       correct_answer: String(p.correct_answer || p.right_answer || '').trim(),
       is_correct: normBool(p.is_correct != null ? p.is_correct : p.correct),
       analysis: String(p.analysis || p.explanation || p.solution || '').trim(),
+      steps: Array.isArray(p.steps) ? p.steps.map(String).slice(0, 15) : (typeof p.steps === 'string' && p.steps.trim() ? [p.steps.trim()] : []),
+      diagram: String(p.diagram_svg || p.diagram || p.svg || '').trim(),
     });
   });
   return out;
@@ -439,7 +455,7 @@ async function analyzeFreeformHomework({ dataUrl, subject, title, hint, timeoutM
     { role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] },
   ];
   const t0 = Date.now();
-  const r = await chatCompletion(messages, { max_tokens: 4000, json: true, timeoutMs: timeoutMs || 180000 });
+  const r = await chatCompletion(messages, { max_tokens: 6000, json: true, timeoutMs: timeoutMs || 180000 });
   let parsed = extractJson(r.content);
   if (!parsed) {
     // 兜底：让模型只回 JSON

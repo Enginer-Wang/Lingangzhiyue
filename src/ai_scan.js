@@ -170,10 +170,11 @@ async function handleAnalyzeImage(req, res, body, user) {
       .run(scanId, user.id, saved.url, studentName, score, total, correct, wrong, result.summary || '', result.model || ds.getConfig().model, raw, nowStr()).lastInsertRowid;
 
     const insQ = db.prepare(`INSERT INTO ai_scan_questions
-      (item_id, scan_id, no, question_type, expression, student_answer, correct_answer, is_correct, analysis)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      (item_id, scan_id, no, question_type, expression, student_answer, correct_answer, is_correct, analysis, steps, diagram)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const q of problems) {
-      insQ.run(itemId, scanId, q.no, q.question_type || '', q.expression, q.student_answer, q.correct_answer, q.is_correct ? 1 : 0, q.analysis || '');
+      insQ.run(itemId, scanId, q.no, q.question_type || '', q.expression, q.student_answer, q.correct_answer, q.is_correct ? 1 : 0, q.analysis || '',
+        JSON.stringify(q.steps || []), q.diagram || '');
     }
 
     db.prepare('UPDATE ai_scans SET image_count = (SELECT COUNT(*) FROM ai_scan_items WHERE scan_id = ?) WHERE id = ?').run(scanId, scanId);

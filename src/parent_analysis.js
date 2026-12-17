@@ -57,10 +57,11 @@ async function handleAnalyze(req, res, body, user) {
       score, 100, correct, wrong, r.summary || '', kp, r.model || ds.getConfig().model, JSON.stringify(r), now).lastInsertRowid;
 
   const insQ = db.prepare(`INSERT INTO parent_analysis_questions
-    (analysis_id, no, content, student_answer, correct_answer, is_correct, analysis)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    (analysis_id, no, question_type, content, student_answer, correct_answer, is_correct, analysis, steps, diagram)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const p of problems) {
-    insQ.run(id, p.no, p.content, p.student_answer, p.correct_answer, p.is_correct ? 1 : 0, p.analysis || '');
+    insQ.run(id, p.no, p.question_type || '', p.content, p.student_answer, p.correct_answer, p.is_correct ? 1 : 0, p.analysis || '',
+      JSON.stringify(p.steps || []), p.diagram || '');
   }
 
   json(res, 200, {

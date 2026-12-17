@@ -122,7 +122,24 @@ function avg(arr) {
   return Math.round(arr.reduce((a, b) => a + b, 0) / arr.length);
 }
 
+// 清洗 AI 生成的 SVG（几何图形 / 辅助线 / 图象）：只保留 <svg> 本身，去掉脚本、事件、外链与危险标签
+function sanitizeSvg(raw) {
+  let s = String(raw == null ? '' : raw).trim();
+  if (!s) return '';
+  s = s.replace(/```[a-zA-Z]*/g, '').replace(/```/g, '');
+  const m = s.match(/<svg[\s\S]*?<\/svg>/i);
+  if (!m) return '';
+  s = m[0];
+  s = s.replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/<(iframe|object|embed|link|meta|style|audio|video)[\s\S]*?<\/\1>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s(?:xlink:href|href)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '');
+  return s;
+}
+
 module.exports = {
   escapeHtml, randomId, hashPassword, uid, parseCookies, parseFormBody,
-  parseJsonBody, json, redirect, html, fmtDate, todayStr, timeAgo, avg,
+  parseJsonBody, json, redirect, html, fmtDate, todayStr, timeAgo, avg, sanitizeSvg,
 };

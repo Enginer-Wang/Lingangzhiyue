@@ -179,6 +179,14 @@ EOF
   → 班级分析：每题错误率、需讲解题目（错误率 ≥ 50%）
 ```
 
+**任意题型 / 难度 / 公式 / 图形**（教师端原卷详情 & 家长端详情通用）：
+
+- 每道题除 `analysis` 外，还输出 `steps`（解题步骤，有序列表）与 `diagram_svg`（几何图形 / 函数图象 / 物理装置图 / 辅助线，SVG）
+- 数学 / 物理 / 化学公式以 LaTeX 输出（`$...$`），本地 `public/assets/libs/katex/`（KaTeX + mhchem + auto-render）在页面渲染为真正的公式（分数、根号、上下标、化学式等）
+- `sanitizeSvg()` 清洗 AI 生成的 SVG（去 script / 事件 / 外链）后嵌入 `图形 / 辅助线示意` 区域展示
+- 题型：选择 / 填空 / 判断 / 计算 / 解答 / 证明 / 阅读理解 / 作文 / 实验 / 材料分析 / 识图题…；难度：基础 / 提高 / 压轴题；都会逐题分析
+- AI 输出字段、DB 列：`steps`（JSON）、`diagram`、`question_type`（ai_scan_questions 与 parent_analysis_questions 均已迁移）
+
 > 以前 AI 批改 prompt 写死为「小学数学口算」，英语/语文图片会被模型拒绝（返回 0 题）。现在按学科 + 任务名称生成通用批改 prompt（`buildGradePrompt`），任何学科都能逐题批改。
 
 页面：
@@ -256,7 +264,9 @@ EOF
              / summary / knowledge_points
   → 写入 parent_analyses + parent_analysis_questions（按家长隔离，仅本人可见）
   → 列表页展示历史记录：标题 / 学科 / 得分 / 对错数 / 时间 / 缩略图
-  → 详情页 /parent/analysis/detail?id=：原图 + 得分 + 总评 + 知识点 + 逐题作答/正确答案/AI 解析
+  → 详情页 /parent/analysis/detail?id=：**左右视图** — 左「原始作业照片」+ 分析结果，右「逐题 AI 批改」；
+     每题：题型 / 孩子的作答 / 正确答案 / AI 解析（KaTeX 公式）/ 解题步骤 / 图形·辅助线 SVG
+     ≤900px（手机端）自动变为上下堆叠（CSS `@media(max-width:900px)`）
   → 页面有进度条 + 已用秒数提示；分析中按钮禁用，防止重复点击
 ```
 
@@ -577,6 +587,7 @@ node test_sysadmin.js          # 系统管理员 system：学校/学校管理员
 node test_homework_publish.js  # 布置作业字段 / 发布 / 标准答案照片 AI 识别回填
 node test_inline_scripts.js    # 所有页面内联 <script> 语法检查（防止按钮脚本文本被转义破坏）
 node test_ai_any_subject.js    # AI 分析全学科（语文古诗/英语单词）+ 进度 + 防重复点击 + 家长端
+node test_ai_rich_analysis.js  # 公式/解题步骤/图形辅助线 SVG + KaTeX + 家长端左右视图与手机自适应
 node test_ai_progress.js       # 多图分析进度 x/N、busy 锁、中断恢复
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由

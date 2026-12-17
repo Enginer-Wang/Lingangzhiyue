@@ -1,10 +1,45 @@
 'use strict';
 // ---------- 家长端「作业分析」视图：自主上传 → AI 分析作答 → 记录 ----------
 const { getDB } = require('../db');
-const { pageShell, kpiCard, badge, emptyState, pbar } = require('../render');
-const { escapeHtml, fmtDate } = require('../util');
+const { pageShell, kpiCard, badge, emptyState, pbar, KATEX_CSS, KATEX_JS } = require('../render');
+const { escapeHtml, fmtDate, sanitizeSvg } = require('../util');
 
 const esc = escapeHtml;
+
+// 解题步骤（JSON 数组）→ 有序列表
+function stepsHtml(raw) {
+  let steps = [];
+  try { steps = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { steps = []; }
+  if (!Array.isArray(steps) || !steps.length) return '';
+  return `<div class="ai-steps"><div class="ai-sec-t"><i class="fas fa-list-ol"></i> 解题步骤</div>
+    <ol>${steps.map((s) => `<li>${esc(String(s))}</li>`).join('')}</ol></div>`;
+}
+
+// 图形 / 辅助线 SVG（清洗后）→ 视图
+function diagramHtml(raw) {
+  const svg = sanitizeSvg(raw);
+  if (!svg) return '';
+  return `<div class="ai-figure"><div class="ai-sec-t"><i class="fas fa-shapes"></i> 图形 / 辅助线示意</div><div class="ai-diagram">${svg}</div></div>`;
+}
+
+// 家长端作业分析详情：左原卷 / 右逐题 AI 批改（手机端自动上下堆叠）
+const PA_DETAIL_CSS = KATEX_CSS + `<style>
+.pa-detail-grid{display:grid;grid-template-columns:minmax(0,0.92fr) minmax(0,1.25fr);gap:16px;align-items:start;}
+.pa-detail-left{position:sticky;top:74px;min-width:0;}
+.pa-detail-left .card,.pa-detail-right .card{margin-bottom:16px;}
+.pa-detail-right{min-width:0;}
+.pa-photo-card img{width:100%;border-radius:12px;border:1px solid var(--border-subtle);display:block;}
+.pa-detail-grid .ai-steps{margin-top:8px;background:#f8fafc;border:1px solid var(--border-subtle);border-radius:10px;padding:10px 14px;}
+.pa-detail-grid .ai-steps ol{margin:0;padding-left:20px;font-size:0.84rem;line-height:1.85;color:#334155;}
+.ai-sec-t{font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:5px;}
+.pa-detail-grid .ai-figure{margin-top:10px;border:1px solid var(--border-subtle);border-radius:10px;padding:10px 14px;background:#fff;}
+.ai-diagram svg{max-width:100%;height:auto;display:block;margin:0 auto;}
+.ai-diagram text{font-family:inherit;}
+@media(max-width:900px){
+  .pa-detail-grid{grid-template-columns:1fr;}
+  .pa-detail-left{position:static;}
+}
+</style>`;
 
 function childOf(user) {
   return getDB().prepare(`SELECT u.* FROM parent_children pc JOIN users u ON u.id = pc.student_id
@@ -151,7 +186,7 @@ function parentAnalysisDetail(user, id) {
   const qHtml = qs.length ? qs.map((q, i) => `
     <div style="padding:14px 0;border-bottom:1px solid var(--border-subtle);">
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div style="font-weight:600;line-height:1.6;flex:1;min-width:200px;">${i + 1}. ${esc(q.content || '')}</div>
+        <div style="font-weight:600;line-height:1.6;flex:1;min-width:200px;">${i + 1}. ${q.question_type ? `<span class="badge badge-indigo" style="margin-right:6px;">${esc(q.question_type)}</span>` : ''}${esc(q.content || '')}</div>
         <div>${q.is_correct ? badge('正确', 'green') : badge('错误', 'red')}</div>
       </div>
       <div style="display:flex;gap:12px;margin-top:10px;flex-wrap:wrap;">
@@ -165,6 +200,8 @@ function parentAnalysisDetail(user, id) {
         </div>
       </div>
       ${q.analysis ? `<div style="margin-top:8px;background:#f8faff;border-left:3px solid var(--primary);border-radius:8px;padding:10px 14px;font-size:0.84rem;color:#374151;line-height:1.7;"><b style="color:var(--primary);">AI 解析</b>　${esc(q.analysis)}</div>` : ''}
+      ${stepsHtml(q.steps)}
+      ${diagramHtml(q.diagram)}
     </div>`).join('') : emptyState('暂无题目');
 
   const body = `
@@ -176,31 +213,35 @@ function parentAnalysisDetail(user, id) {
     <a class="btn btn-outline" href="/parent/analysis"><i class="fas fa-arrow-left"></i>返回作业分析</a>
   </div>
 
-  <div class="grid-2">
-    <div class="card">
-      <div class="card-title"><i class="fas fa-camera"></i>上传的作业照片</div>
-      ${rec.image_path ? `<img src="${esc(rec.image_path)}" alt="作业照片" style="width:100%;border-radius:12px;border:1px solid var(--border-subtle);">` : emptyState('暂无图片')}
-    </div>
-    <div class="card">
-      <div class="card-title"><i class="fas fa-chart-simple"></i>分析结果</div>
-      <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-bottom:12px;">
-        <div style="font-size:2rem;font-weight:800;color:var(--primary);">${Math.round(rec.score)}<small style="font-size:0.9rem;color:var(--text-mute);"> / ${rec.total}</small></div>
-        <div style="color:var(--text-sub);font-size:0.86rem;">对 ${rec.correct_count} 题 · 错 ${rec.wrong_count} 题</div>
+  <div class="pa-detail-grid">
+    <div class="pa-detail-left">
+      <div class="card pa-photo-card">
+        <div class="card-title"><i class="fas fa-camera"></i>原始作业照片</div>
+        ${rec.image_path ? `<img src="${esc(rec.image_path)}" alt="作业照片">` : emptyState('暂无图片')}
       </div>
-      <div style="background:#f8faff;border-radius:12px;padding:12px 14px;font-size:0.86rem;color:#475569;">
-        <i class="fas fa-quote-left" style="color:var(--primary);"></i> ${esc(rec.summary || '—')}
+      <div class="card">
+        <div class="card-title"><i class="fas fa-chart-simple"></i>分析结果</div>
+        <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-bottom:12px;">
+          <div style="font-size:2rem;font-weight:800;color:var(--primary);">${Math.round(rec.score)}<small style="font-size:0.9rem;color:var(--text-mute);"> / ${rec.total}</small></div>
+          <div style="color:var(--text-sub);font-size:0.86rem;">对 ${rec.correct_count} 题 · 错 ${rec.wrong_count} 题</div>
+        </div>
+        <div style="background:#f8faff;border-radius:12px;padding:12px 14px;font-size:0.86rem;color:#475569;">
+          <i class="fas fa-quote-left" style="color:var(--primary);"></i> ${esc(rec.summary || '—')}
+        </div>
+        ${kps.length ? `<div style="margin-top:12px;font-size:0.82rem;color:var(--text-sub);">知识点：${kps.map((k) => `<span class="badge badge-indigo" style="margin:2px 4px 0 0;">${esc(k)}</span>`).join('')}</div>` : ''}
+        ${rec.wrong_count > 0 ? `<div style="margin-top:14px;font-size:0.83rem;color:var(--text-sub);"><i class="fas fa-lightbulb" style="color:#f59e0b;"></i> 有 ${rec.wrong_count} 道错题，请结合右侧「AI 解析」给孩子讲清楚。</div>` : ''}
       </div>
-      ${kps.length ? `<div style="margin-top:12px;font-size:0.82rem;color:var(--text-sub);">知识点：${kps.map((k) => `<span class="badge badge-indigo" style="margin:2px 4px 0 0;">${esc(k)}</span>`).join('')}</div>` : ''}
-      ${rec.wrong_count > 0 ? `<div style="margin-top:14px;font-size:0.83rem;color:var(--text-sub);"><i class="fas fa-lightbulb" style="color:#f59e0b;"></i> 有 ${rec.wrong_count} 道错题，请结合下方「AI 解析」给孩子讲清楚。</div>` : ''}
     </div>
-  </div>
 
-  <div class="card" style="margin-top:16px;">
-    <div class="card-title"><i class="fas fa-circle-question"></i>逐题作答分析</div>
-    ${qHtml}
+    <div class="pa-detail-right">
+      <div class="card">
+        <div class="card-title"><i class="fas fa-circle-check"></i>逐题 AI 批改 <span style="font-weight:400;font-size:0.78rem;color:var(--text-mute);margin-left:6px;">共 ${qs.length} 题 · 对 ${rec.correct_count} · 错 ${rec.wrong_count}</span></div>
+        ${qHtml}
+      </div>
+    </div>
   </div>`;
 
-  return pageShell({ user, role: 'parent', title: '作业分析详情', active: 'analysis', body });
+  return pageShell({ user, role: 'parent', title: '作业分析详情', active: 'analysis', body, extraCss: PA_DETAIL_CSS, extraJs: KATEX_JS });
 }
 
 module.exports = { parentAnalysis, parentAnalysisDetail };

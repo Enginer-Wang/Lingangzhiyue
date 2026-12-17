@@ -359,6 +359,20 @@ function pageShell({ user, role, title, subtitle, active, body, extraCss = '', e
 </html>`;
 }
 
+// KaTeX（本地 assets/libs/katex）：AI 解析中的公式（$...$ / $$...$$ / \(...\) / \[...\]）渲染
+const KATEX_CSS = '<link rel="stylesheet" href="/assets/libs/katex/katex.min.css">';
+const KATEX_DELIMS = JSON.stringify([
+  { left: '$$', right: '$$', display: true },
+  { left: '$', right: '$', display: false },
+  { left: '\\(', right: '\\)', display: false },
+  { left: '\\[', right: '\\]', display: true },
+]);
+const KATEX_JS = `<script src="/assets/libs/katex/katex.min.js"></script>
+<script src="/assets/libs/katex/mhchem.min.js"></script>
+<script src="/assets/libs/katex/auto-render.min.js"></script>
+<script>try { if (window.renderMathInElement) renderMathInElement(document.body, { delimiters: ${KATEX_DELIMS}, throwOnError: false, strict: 'ignore' }); } catch (e) {}</script>`;
+
 module.exports = {
   ROLE_NAMES, avatar, badge, kpiCard, chips, pbar, emptyState, lineChart, donutChart, pageShell, svg, ICONS,
+  KATEX_CSS, KATEX_JS,
 };

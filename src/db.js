@@ -403,6 +403,11 @@ function createSchema() {
   ensureCol('ai_scans', 'processed_count', 'INTEGER DEFAULT 0'); // 已分析完成的图片数
   ensureCol('ai_scans', 'updated_at', 'TEXT'); // 最近一次进度更新时间
   ensureCol('ai_scan_questions', 'question_type', 'TEXT'); // 题型（填空/选择/默写/阅读/简答/计算 …）
+  ensureCol('ai_scan_questions', 'steps', 'TEXT'); // 解题步骤（JSON 数组）
+  ensureCol('ai_scan_questions', 'diagram', 'TEXT'); // AI 生成的图形 / 辅助线 SVG
+  ensureCol('parent_analysis_questions', 'question_type', 'TEXT');
+  ensureCol('parent_analysis_questions', 'steps', 'TEXT');
+  ensureCol('parent_analysis_questions', 'diagram', 'TEXT');
 }
 
 function seed() {
