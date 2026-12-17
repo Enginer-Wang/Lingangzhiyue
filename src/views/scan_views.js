@@ -250,10 +250,14 @@ function parentScanDetail(user, submissionId) {
   const db = getDB();
   const child = db.prepare('SELECT u.* FROM parent_children pc JOIN users u ON u.id = pc.student_id WHERE pc.parent_id = ? LIMIT 1').get(user.id);
   if (!child) return null;
-  const sub = db.prepare('SELECT * FROM submissions WHERE id = ? AND student_id = ?').get(submissionId, child.id);
+  let sub = db.prepare('SELECT * FROM submissions WHERE id = ? AND student_id = ?').get(submissionId, child.id);
+  if (!sub) {
+    // 兼容旧链接把 homework id 当成 submission id 的情况：按作业 id 取孩子最近一次提交
+    sub = db.prepare('SELECT * FROM submissions WHERE homework_id = ? AND student_id = ? ORDER BY id DESC LIMIT 1').get(Number(submissionId), child.id);
+  }
   if (!sub) return null;
   const homework = db.prepare('SELECT * FROM homework WHERE id = ?').get(sub.homework_id);
-  return scanDetailPage({ user, role: 'parent', title: (homework ? homework.title : '扫描批改') + ' · 孩子作答', active: 'home', submission: { ...sub, total: homework ? homework.total_score : 100 }, student: child, showAnswer: true, backHref: '/parent/home' });
+  return scanDetailPage({ user, role: 'parent', title: (homework ? homework.title : '扫描批改') + ' · 孩子作答', active: 'paper', submission: { ...sub, total: homework ? homework.total_score : 100 }, student: child, showAnswer: true, backHref: '/parent/paper' });
 }
 
 module.exports = { teacherScan, teacherScanClass, teacherScanStudent, studentScanDetail, parentScanDetail };

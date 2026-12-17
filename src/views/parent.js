@@ -326,7 +326,7 @@ function setCurrentChild(btn) {
 function parentPaper(user, id) {
   const children = childrenOf(user);
   if (!children.length) {
-    return pageShell({ user, role: 'parent', title: '查看原卷', active: 'home', body: `<div class="card">${emptyState('尚未绑定孩子')}</div>` });
+    return pageShell({ user, role: 'parent', title: '查看原卷', active: 'paper', body: `<div class="card">${emptyState('尚未绑定孩子')}</div>` });
   }
   const child = children[0];
   const db = getDB();
@@ -382,12 +382,13 @@ function parentPaper(user, id) {
       </div>
     </div>
     <div class="card"><div class="card-title"><i class="fas fa-circle-question"></i>逐题批改详情</div>${qItems}</div>`;
-    return pageShell({ user, role: 'parent', title: '原卷详情', active: 'home', body });
+    return pageShell({ user, role: 'parent', title: '原卷详情', active: 'paper', body });
   }
 
   // 原卷列表
   const papers = db.prepare(`
-    SELECT h.id, h.title, h.total_score, s.name AS subject_name, sub.score, sub.submitted_at
+    SELECT h.id, h.title, h.total_score, s.name AS subject_name, sub.score, sub.submitted_at,
+           sub.id AS sub_id, sub.source, sub.image_path
     FROM homework h
     JOIN submissions sub ON sub.homework_id = h.id AND sub.student_id = ?
     JOIN subjects s ON s.id = h.subject_id
@@ -397,12 +398,15 @@ function parentPaper(user, id) {
   const rows = papers.length ? papers.map((p) => {
     const pct = p.total_score ? Math.round(p.score / p.total_score * 100) : 0;
     return `<tr>
-      <td><div style="font-weight:600;">${escapeHtml(p.title)}</div></td>
+      <td><div style="font-weight:600;">${escapeHtml(p.title)}</div><div style="color:var(--text-mute);font-size:0.74rem;margin-top:2px;">${p.source === 'photo' ? '拍照提交' : p.source === 'scan' ? '扫描批改' : '在线作答'}</div></td>
       <td>${badge(p.subject_name, 'indigo')}</td>
       <td><span style="font-weight:700;">${p.score}</span> / ${p.total_score}</td>
       <td style="min-width:120px;">${pbar(pct, pct >= 85 ? 'green' : (pct < 60 ? 'warn' : ''))}</td>
       <td style="color:var(--text-mute);">${escapeHtml(p.submitted_at ? String(p.submitted_at).slice(0, 10) : '')}</td>
-      <td><a class="btn btn-ghost btn-sm" href="/parent/scan/detail?id=${p.id}"><i class="fas fa-file-lines"></i>查看分析报告</a></td>
+      <td style="white-space:nowrap;">
+        <a class="btn btn-ghost btn-sm" href="/parent/scan/detail?id=${p.sub_id}"><i class="fas fa-file-lines"></i>查看原卷</a>
+        <a class="btn btn-ghost btn-sm" href="/parent/homework/detail?id=${p.id}"><i class="fas fa-eye"></i>查看详情</a>
+      </td>
     </tr>`;
   }).join('') : `<tr><td colspan="6">${emptyState('暂无已批改的原卷')}</td></tr>`;
 
@@ -420,7 +424,7 @@ function parentPaper(user, id) {
       <tbody>${rows}</tbody>
     </table></div>
   </div>`;
-  return pageShell({ user, role: 'parent', title: '查看原卷', active: 'home', body });
+  return pageShell({ user, role: 'parent', title: '查看原卷', active: 'paper', body });
 }
 
 // ---------------- 学生功能并入家长端（以孩子的数据渲染） ----------------
