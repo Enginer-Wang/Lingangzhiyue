@@ -2,7 +2,7 @@
 // ---------- 家长端「作业分析」视图：自主上传 → AI 分析作答 → 记录 ----------
 const { getDB } = require('../db');
 const { pageShell, kpiCard, badge, emptyState, pbar, KATEX_CSS, KATEX_JS } = require('../render');
-const { escapeHtml, fmtDate, sanitizeSvg } = require('../util');
+const { escapeHtml, fmtDate, sanitizeSvg, aiAnalysisWeight } = require('../util');
 
 const esc = escapeHtml;
 
@@ -39,12 +39,32 @@ const PA_DETAIL_CSS = KATEX_CSS + `<style>
   .pa-detail-grid{grid-template-columns:1fr;}
   .pa-detail-left{position:static;}
 }
+.pa-detail-grid.is-stacked{grid-template-columns:1fr;}
+.pa-detail-grid.is-stacked .pa-detail-left{position:static;}
 </style>`;
 
 function childOf(user) {
   return getDB().prepare(`SELECT u.* FROM parent_children pc JOIN users u ON u.id = pc.student_id
     WHERE pc.parent_id = ? ORDER BY pc.id LIMIT 1`).get(user.id);
 }
+
+// 选择作业照片上传区（与作业布置页的上传卡片风格统一）
+const PA_UPLOAD_CSS = `<style>
+.field label.pa-upload{display:flex;align-items:center;gap:14px;position:relative;margin:0;border:1.5px dashed #93c5fd;background:#f8fbff;border-radius:16px;padding:18px 20px;cursor:pointer;transition:all .2s;font-weight:400;color:inherit;}
+.field label.pa-upload:hover{border-color:#2563eb;background:#eef4ff;box-shadow:0 14px 30px -22px rgba(37,99,235,.6);}
+.field label.pa-upload.dragover{border-color:#2563eb;background:#e8f0ff;}
+.pa-upload input[type=file]{display:none;}
+.pa-upload .pa-ico{width:48px;height:48px;border-radius:14px;background:#dbeafe;color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:1.25rem;flex:none;}
+.pa-upload .pa-main{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;}
+.pa-upload .pa-t{font-weight:700;font-size:0.92rem;color:#1e293b;}
+.pa-upload .pa-d{font-size:0.78rem;color:var(--text-mute);}
+.pa-upload .pa-f{font-size:0.8rem;color:#2563eb;font-weight:600;margin-top:2px;word-break:break-all;}
+.pa-upload .pa-prev{width:104px;height:78px;border-radius:10px;overflow:hidden;flex:none;display:none;border:1px solid var(--border-subtle);background:#fff;}
+.pa-upload .pa-prev img{width:100%;height:100%;object-fit:cover;display:block;}
+.pa-upload.has-file{border-style:solid;border-color:#93c5fd;background:#f5f8ff;}
+.pa-upload.has-file .pa-prev{display:block;}
+.pa-req{color:#ef4444;margin-left:3px;}
+</style>`;
 
 // ---------- 作业分析（列表 + 上传） ----------
 function parentAnalysis(user) {
@@ -93,8 +113,20 @@ function parentAnalysis(user) {
     <div class="grid-2">
       <div class="field"><label>作业名称（可选）</label><input type="text" id="paTitle" placeholder="如：口算练习 / 第三单元古诗默写 / Unit 3 单词默写"></div>
       <div class="field"><label>学科（可选）</label><select id="paSubject"><option value="">自动识别</option>${subjOpts}</select></div>
-      <div class="field"><label>选择作业照片</label><input type="file" id="paFile" accept="image/*"></div>
       <div class="field"><label>补充说明（可选）</label><input type="text" id="paHint" placeholder="如：第三单元古诗词默写 / 英语单词默写"></div>
+    </div>
+    <div class="field" style="margin-top:4px;">
+      <label>选择作业照片<span class="pa-req">*</span></label>
+      <label class="pa-upload" id="paUpload">
+        <input type="file" id="paFile" accept="image/*">
+        <span class="pa-ico"><i class="fas fa-cloud-arrow-up"></i></span>
+        <span class="pa-main">
+          <span class="pa-t">点击选择作业照片，或把照片拖到这里</span>
+          <span class="pa-d">支持 jpg / png / webp，拍清晰、完整即可（不限学科）</span>
+          <span class="pa-f" id="paFileName"></span>
+        </span>
+        <span class="pa-prev" id="paPreview"></span>
+      </label>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
       <button class="btn btn-primary" id="paStart"><i class="fas fa-wand-magic-sparkles"></i>开始 AI 分析</button>
@@ -121,6 +153,30 @@ function parentAnalysis(user) {
     var bar = document.getElementById('paBar');
     var pt = document.getElementById('paProgressText');
     if (!btn) return;
+    var paFileEl = document.getElementById('paFile');
+    var uploadEl = document.getElementById('paUpload');
+    var fileNameEl = document.getElementById('paFileName');
+    var previewEl = document.getElementById('paPreview');
+    function showFile(){
+      var ff = paFileEl.files && paFileEl.files[0];
+      if (!ff) { uploadEl.classList.remove('has-file'); if (fileNameEl) fileNameEl.textContent = ''; if (previewEl) previewEl.innerHTML = ''; return; }
+      uploadEl.classList.add('has-file');
+      if (fileNameEl) fileNameEl.textContent = ff.name + ' · ' + Math.round(ff.size / 1024) + ' KB';
+      if (previewEl) {
+        previewEl.innerHTML = '<img alt="预览">';
+        if (window.URL && URL.createObjectURL) previewEl.querySelector('img').src = URL.createObjectURL(ff);
+      }
+    }
+    if (paFileEl) {
+      paFileEl.addEventListener('change', showFile);
+      uploadEl.addEventListener('dragover', function(e){ e.preventDefault(); uploadEl.classList.add('dragover'); });
+      uploadEl.addEventListener('dragleave', function(){ uploadEl.classList.remove('dragover'); });
+      uploadEl.addEventListener('drop', function(e){
+        e.preventDefault(); uploadEl.classList.remove('dragover');
+        var fl = e.dataTransfer && e.dataTransfer.files;
+        if (fl && fl.length) { try { var dt = new DataTransfer(); dt.items.add(fl[0]); paFileEl.files = dt.files; showFile(); } catch (err) {} }
+      });
+    }
     var busy = false, timer = null;
     function stopTimer(){ if (timer) { clearInterval(timer); timer = null; } }
     function reset(){ stopTimer(); busy = false; btn.disabled = false; }
@@ -171,7 +227,7 @@ function parentAnalysis(user) {
   })();
   </script>`;
 
-  return pageShell({ user, role: 'parent', title: '作业分析', active: 'analysis', body, extraJs });
+  return pageShell({ user, role: 'parent', title: '作业分析', active: 'analysis', body, extraCss: PA_UPLOAD_CSS, extraJs });
 }
 
 // ---------- 作业分析详情 ----------
@@ -182,6 +238,9 @@ function parentAnalysisDetail(user, id) {
   const qs = db.prepare('SELECT * FROM parent_analysis_questions WHERE analysis_id = ? ORDER BY no, id').all(rec.id);
   let kps = [];
   try { kps = JSON.parse(rec.knowledge_points || '[]'); } catch { kps = []; }
+  // 自适应布局：解析内容过长（含步骤 / 图形）时用上下视图，否则左右视图更和谐
+  const weight = aiAnalysisWeight(qs, 'content');
+  const autoStacked = weight > 1600;
 
   const qHtml = qs.length ? qs.map((q, i) => `
     <div style="padding:14px 0;border-bottom:1px solid var(--border-subtle);">
@@ -210,10 +269,13 @@ function parentAnalysisDetail(user, id) {
       <div class="ph-title">${esc(rec.title || '作业分析')}</div>
       <div class="ph-desc">${esc(rec.student_name || '')}${rec.subject ? ' · ' + esc(rec.subject) : ''} · ${esc(String(rec.created_at || '').slice(0, 16))} · 模型 ${esc(rec.model || 'deepseek-flash')}</div>
     </div>
-    <a class="btn btn-outline" href="/parent/analysis"><i class="fas fa-arrow-left"></i>返回作业分析</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-ghost" type="button" id="paLayoutToggle"><i class="fas fa-table-columns"></i>切换为${autoStacked ? '左右' : '上下'}布局</button>
+      <a class="btn btn-outline" href="/parent/analysis"><i class="fas fa-arrow-left"></i>返回作业分析</a>
+    </div>
   </div>
 
-  <div class="pa-detail-grid">
+  <div class="pa-detail-grid ${autoStacked ? 'is-stacked' : ''}" id="paDetailGrid">
     <div class="pa-detail-left">
       <div class="card pa-photo-card">
         <div class="card-title"><i class="fas fa-camera"></i>原始作业照片</div>
@@ -241,7 +303,8 @@ function parentAnalysisDetail(user, id) {
     </div>
   </div>`;
 
-  return pageShell({ user, role: 'parent', title: '作业分析详情', active: 'analysis', body, extraCss: PA_DETAIL_CSS, extraJs: KATEX_JS });
+  const toggleJs = `<script>(function(){ var g=document.getElementById('paDetailGrid'); var b=document.getElementById('paLayoutToggle'); if(!g||!b) return; b.addEventListener('click', function(){ g.classList.toggle('is-stacked'); b.textContent = g.classList.contains('is-stacked') ? '切换为左右布局' : '切换为上下布局'; }); })();</script>`;
+  return pageShell({ user, role: 'parent', title: '作业分析详情', active: 'analysis', body, extraCss: PA_DETAIL_CSS, extraJs: KATEX_JS + toggleJs });
 }
 
 module.exports = { parentAnalysis, parentAnalysisDetail };

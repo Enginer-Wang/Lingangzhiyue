@@ -31,6 +31,7 @@ async function chatCompletion(messages, opts = {}) {
   if (!cfg.apiKey) throw new Error('未配置 DeepSeek API Key（data/ai-config.json 或环境变量 DEEPSEEK_API_KEY）');
   const maxRetries = opts.retries == null ? 2 : opts.retries;
   let lastErr = null;
+  let maxTokens = opts.max_tokens || 3000;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
@@ -42,7 +43,7 @@ async function chatCompletion(messages, opts = {}) {
         body: JSON.stringify({
           model: opts.model || cfg.model,
           messages,
-          max_tokens: opts.max_tokens || 3000,
+          max_tokens: maxTokens,
           temperature: opts.temperature == null ? 0.1 : opts.temperature,
           response_format: opts.json ? { type: 'json_object' } : undefined,
         }),
@@ -65,6 +66,12 @@ async function chatCompletion(messages, opts = {}) {
       };
     } catch (e) {
       lastErr = e;
+      // max_tokens 超过模型上限（如要求 1,000,000 而 API 上限 393216）：按 API 返回的上限自动降级重试
+      if (e.status === 400 && /max_tokens/i.test(e.message || '')) {
+        const mm = /max_tokens is \[1,\s*(\d+)\]/.exec(e.message || '');
+        const cap = mm ? Number(mm[1]) : 0;
+        if (cap > 0 && maxTokens > cap && attempt < maxRetries) { maxTokens = cap; continue; }
+      }
       const retriable = (e.name === 'TypeError' && /fetch failed/i.test(e.message || ''))
         || (e.status && (e.status >= 500 || e.status === 429));
       if (attempt < maxRetries && retriable) {
@@ -198,7 +205,7 @@ async function analyzeHomeworkPhoto({ dataUrl, subjectContext, subject, taskTitl
     },
   ];
   const t0 = Date.now();
-  const r = await chatCompletion(messages, { max_tokens: 6000, json: true, timeoutMs });
+  const r = await chatCompletion(messages, { max_tokens: 1000000, json: true, timeoutMs });
   const parsed = extractJson(r.content);
   if (!parsed) {
     // 兜底：让模型只回 JSON（不带思考）
@@ -279,7 +286,7 @@ async function parseHomeworkImage({ dataUrl, timeoutMs }) {
     { role: 'user', content: [{ type: 'text', text: PARSE_PROMPT }, { type: 'image_url', image_url: { url: dataUrl } }] },
   ];
   const t0 = Date.now();
-  const r = await chatCompletion(messages, { max_tokens: 6000, json: true, timeoutMs: timeoutMs || 180000 });
+  const r = await chatCompletion(messages, { max_tokens: 1000000, json: true, timeoutMs: timeoutMs || 180000 });
   const parsed = extractJson(r.content);
   if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
   const out = normalizeParsed(parsed);
@@ -325,7 +332,7 @@ async function gradePhotoSubmission({ dataUrl, questions, timeoutMs }) {
     { role: 'user', content: [{ type: 'text', text: PHOTO_GRADE_HEAD + '\n' + list }, { type: 'image_url', image_url: { url: dataUrl } }] },
   ];
   const t0 = Date.now();
-  const r = await chatCompletion(messages, { max_tokens: 6000, json: true, timeoutMs: timeoutMs || 180000 });
+  const r = await chatCompletion(messages, { max_tokens: 1000000, json: true, timeoutMs: timeoutMs || 180000 });
   const parsed = extractJson(r.content);
   if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
   const answers = (Array.isArray(parsed.answers) ? parsed.answers : []).map((a, i) => ({
@@ -455,7 +462,7 @@ async function analyzeFreeformHomework({ dataUrl, subject, title, hint, timeoutM
     { role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] },
   ];
   const t0 = Date.now();
-  const r = await chatCompletion(messages, { max_tokens: 6000, json: true, timeoutMs: timeoutMs || 180000 });
+  const r = await chatCompletion(messages, { max_tokens: 1000000, json: true, timeoutMs: timeoutMs || 180000 });
   let parsed = extractJson(r.content);
   if (!parsed) {
     // 兜底：让模型只回 JSON

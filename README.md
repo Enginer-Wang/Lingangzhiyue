@@ -186,6 +186,10 @@ EOF
 - `sanitizeSvg()` 清洗 AI 生成的 SVG（去 script / 事件 / 外链）后嵌入 `图形 / 辅助线示意` 区域展示
 - 题型：选择 / 填空 / 判断 / 计算 / 解答 / 证明 / 阅读理解 / 作文 / 实验 / 材料分析 / 识图题…；难度：基础 / 提高 / 压轴题；都会逐题分析
 - AI 输出字段、DB 列：`steps`（JSON）、`diagram`、`question_type`（ai_scan_questions 与 parent_analysis_questions 均已迁移）
+- **max_tokens = 1,000,000**（长试卷 / 压轴大题也尽量一次输出完）；DeepSeek 当前上限 393216，`chatCompletion` 会解析 400 错误里的 `valid range of max_tokens is [1, N]`，自动降级为 N 后重试成功（无需手工改配置）
+- **自适应布局**：原卷详情 / 家长分析详情按解析内容权重 `aiAnalysisWeight()`（题干+解析+步骤+图形）自动选择：≤1600 用左右视图（原卷｜解析）；>1600 自动切换为上下视图（`is-stacked`）。页面头部有「切换为左右 / 上下布局」按钮可手动切换；≤900px 手机端强制单列
+- **教师端进度条**：上传页有「分析进度 x/N 张 %」；**报告页**新增「分析进度」卡片（进度条 + x/N 张 + 状态徽章），分析中每 2 秒自动刷新并在完成时刷新页面
+- **家长端上传照片 UI**：与布置作业的上传卡片统一 —— 虚线圆角卡片、图标、点击 / 拖拽选图、选图后显示文件名 + 大小 + 缩略预览（`pa-upload` / `pa-upload.has-file`）
 
 > 以前 AI 批改 prompt 写死为「小学数学口算」，英语/语文图片会被模型拒绝（返回 0 题）。现在按学科 + 任务名称生成通用批改 prompt（`buildGradePrompt`），任何学科都能逐题批改。
 
@@ -503,8 +507,8 @@ POST /api/ai/analyze { scan_id, dataUrl }
   → parseDataUrl()            解析 data:image/...;base64
   → saveImage()               写入 public/images/ai-uploads/<日期>/
   → analyzeHomeworkPhoto()    DeepSeek 视觉模型（deepseek-flash）
-        prompt: 逐题识别「算式 / 学生作答 / 正确答案 / 对错 / 解析」
-        response_format: json_object，max_tokens 4000
+        prompt: 按学科 + 任务名称逐题识别「题型 / 题干 / 学生作答 / 正确答案 / 对错 / 解析 / 解题步骤 / 图形SVG」
+        response_format: json_object，max_tokens 1000000（API 上限 393216 时自动降级重试）
   → normalizeResult()         字段归一 + 类型兜底
   → 写入 ai_scan_items + ai_scan_questions
   → analyzeScan()             按 expression 归并 → 每题错误率 / 需讲解（≥50%）
@@ -588,6 +592,7 @@ node test_homework_publish.js  # 布置作业字段 / 发布 / 标准答案照�
 node test_inline_scripts.js    # 所有页面内联 <script> 语法检查（防止按钮脚本文本被转义破坏）
 node test_ai_any_subject.js    # AI 分析全学科（语文古诗/英语单词）+ 进度 + 防重复点击 + 家长端
 node test_ai_rich_analysis.js  # 公式/解题步骤/图形辅助线 SVG + KaTeX + 家长端左右视图与手机自适应
+node test_ai_layout_progress.js # max_tokens 1M 降级 / 教师报告进度条 / 长解析自适应上下布局 / 家长上传 UI
 node test_ai_progress.js       # 多图分析进度 x/N、busy 锁、中断恢复
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由

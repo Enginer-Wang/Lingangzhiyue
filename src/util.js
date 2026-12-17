@@ -139,7 +139,24 @@ function sanitizeSvg(raw) {
   return s;
 }
 
+// 估算逐题 AI 解析的「内容长度权重」，用于决定详情页用左右布局还是上下布局
+function aiAnalysisWeight(qs, contentKey) {
+  let n = 0;
+  for (const q of (qs || [])) {
+    n += String(q[contentKey || 'content'] || '').length;
+    n += String(q.analysis || '').length;
+    n += String(q.correct_answer || '').length;
+    n += String(q.student_answer || '').length;
+    try {
+      const st = typeof q.steps === 'string' ? JSON.parse(q.steps) : q.steps;
+      if (Array.isArray(st)) n += st.join('').length;
+    } catch (e) { /* ignore */ }
+    if (q.diagram) n += 500;
+  }
+  return n;
+}
+
 module.exports = {
   escapeHtml, randomId, hashPassword, uid, parseCookies, parseFormBody,
-  parseJsonBody, json, redirect, html, fmtDate, todayStr, timeAgo, avg, sanitizeSvg,
+  parseJsonBody, json, redirect, html, fmtDate, todayStr, timeAgo, avg, sanitizeSvg, aiAnalysisWeight,
 };

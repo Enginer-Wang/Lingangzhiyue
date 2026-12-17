@@ -2,7 +2,7 @@
 // ---------- AI 作业分析（真实上传 + DeepSeek 视觉批改）视图 ----------
 const { getDB } = require('../db');
 const { pageShell, kpiCard, badge, pbar, emptyState, avatar, KATEX_CSS, KATEX_JS } = require('../render');
-const { escapeHtml, fmtDate, sanitizeSvg } = require('../util');
+const { escapeHtml, fmtDate, sanitizeSvg, aiAnalysisWeight } = require('../util');
 const ds = require('../deepseek');
 const { analyzeScan, liveScan, sweepStale } = require('../ai_scan');
 
@@ -41,6 +41,12 @@ const AI_MATH_CSS = KATEX_CSS + `<style>
 .ai-figure{margin-top:10px;border:1px solid var(--border-subtle);border-radius:10px;padding:10px 14px;background:#fff;}
 .ai-diagram svg{max-width:100%;height:auto;display:block;margin:0 auto;}
 .ai-diagram text{font-family:inherit;}
+.tai-grid .tai-photo{position:sticky;top:74px;}
+.tai-grid > div{min-width:0;}
+.tai-grid.is-stacked{grid-template-columns:1fr;}
+.tai-grid.is-stacked .tai-photo{position:static;}
+.tai-progress{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.tai-progress .pbar{flex:1;min-width:160px;}
 </style>`;
 
 // ---------- 上传页 ----------
@@ -258,9 +264,27 @@ function teacherAiCheck(user) {
 // ---------- 分析报告 ----------
 function teacherAiReport(user, id) {
   const db = getDB();
+  sweepStale(user.id);
   const scan = db.prepare('SELECT * FROM ai_scans WHERE id = ? AND teacher_id = ?').get(id, user.id);
   if (!scan) return null;
   const a = analyzeScan(scan.id);
+
+  // 分析进度（教师端报告页也展示进度条；分析中每 2 秒自动刷新）
+  const totalFiles = scan.total_files || 0;
+  const processed = scan.processed_count || 0;
+  const pct = totalFiles ? Math.min(100, Math.round(processed / totalFiles * 100)) : (scan.status === 'done' ? 100 : 0);
+  const isRunning = scan.status === 'running' || scan.status === 'pending';
+  const [stLabel, stColor] = SCAN_STATUS[scan.status] || [scan.status || '—', 'gray'];
+  const progCard = `<div class="card" style="margin-bottom:16px;">
+    <div class="tai-progress">
+      <div style="font-weight:700;"><i class="fas fa-bars-progress"></i> 分析进度</div>
+      <div class="pbar"><div class="pbar-fill" id="repBar" style="width:${pct}%"></div></div>
+      <span id="repProgText" style="font-weight:600;font-size:0.86rem;">${processed} / ${totalFiles || '—'} 张（${pct}%）</span>
+      ${badge(stLabel, stColor)}
+    </div>
+    ${isRunning ? `<div style="font-size:0.8rem;color:var(--text-sub);margin-top:6px;">分析进行中，本页每 2 秒自动刷新进度…</div>` : ''}
+  </div>`;
+  const pollJs = isRunning ? `<script>(function(){ var bar=document.getElementById('repBar'); var txt=document.getElementById('repProgText'); if(!bar) return; setInterval(function(){ fetch('/api/ai/scan/progress',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scan_id:${scan.id}})}).then(function(r){return r.json();}).then(function(d){ if(!d.success) return; bar.style.width=(d.percent||0)+'%'; if(txt) txt.textContent=d.processed+' / '+d.total+' 张（'+(d.percent||0)+'%）'; if(d.status!=='running' && d.status!=='pending') location.reload(); }).catch(function(){}); }, 2000); })();</script>` : '';
   const items = a.items, questions = a.questions, s = a.summary;
   const subj = db.prepare('SELECT name FROM subjects WHERE id = ?').get(scan.subject_id || 0);
   const cls = db.prepare('SELECT name FROM classes WHERE id = ?').get(scan.class_id || 0);
@@ -299,6 +323,8 @@ function teacherAiReport(user, id) {
     </div>
   </div>
 
+  ${progCard}
+
   <div class="kpi-grid">
     ${kpiCard({ label: '分析份数', value: s.students, unit: '份', icon: 'fa-users', bg: '#2563eb' })}
     ${kpiCard({ label: '平均得分', value: s.avg_score, unit: '分', icon: 'fa-chart-line', bg: '#10b981' })}
@@ -328,7 +354,7 @@ function teacherAiReport(user, id) {
     </table></div>
   </div>`;
 
-  return pageShell({ user, role: 'teacher', title: 'AI 分析报告', active: 'ai_check', body, extraCss: KATEX_CSS, extraJs: KATEX_JS });
+  return pageShell({ user, role: 'teacher', title: 'AI 分析报告', active: 'ai_check', body, extraCss: AI_MATH_CSS, extraJs: KATEX_JS + pollJs });
 }
 
 // ---------- 单个学生原卷 ----------
@@ -338,6 +364,9 @@ function teacherAiItem(user, id) {
   if (!it) return null;
   const scan = db.prepare('SELECT * FROM ai_scans WHERE id = ?').get(it.scan_id) || {};
   const qs = db.prepare('SELECT * FROM ai_scan_questions WHERE item_id = ? ORDER BY no, id').all(it.id);
+  // 自适应：解析内容过长时改为上下布局；否则左右（原卷 | 解析）更和谐
+  const weight = aiAnalysisWeight(qs, 'expression');
+  const autoStacked = weight > 1600;
 
   const qHtml = qs.map((q, i) => `
     <div style="padding:14px 0;border-bottom:1px solid var(--border-subtle);">
@@ -366,11 +395,14 @@ function teacherAiItem(user, id) {
       <div class="ph-title">${esc(it.student_name)} · 原卷详情</div>
       <div class="ph-desc">${esc(scan.title || '')} · ${esc(String(it.created_at || '').slice(0, 16))} · 模型 ${esc(it.model || 'deepseek-flash')}</div>
     </div>
-    <a class="btn btn-outline" href="/teacher/ai-check/report?id=${it.scan_id}"><i class="fas fa-arrow-left"></i>返回分析报告</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-ghost" type="button" id="taiLayoutToggle"><i class="fas fa-table-columns"></i>切换为${autoStacked ? '左右' : '上下'}布局</button>
+      <a class="btn btn-outline" href="/teacher/ai-check/report?id=${it.scan_id}"><i class="fas fa-arrow-left"></i>返回分析报告</a>
+    </div>
   </div>
 
-  <div class="grid-2">
-    <div class="card">
+  <div class="grid-2 tai-grid ${autoStacked ? 'is-stacked' : ''}" id="taiGrid">
+    <div class="card tai-photo">
       <div class="card-title"><i class="fas fa-camera"></i>原始作业照片</div>
       ${it.image_path ? `<img src="${esc(it.image_path)}" alt="原始作业照片" style="width:100%;border-radius:12px;border:1px solid var(--border-subtle);">` : emptyState('暂无图片')}
     </div>
@@ -388,7 +420,8 @@ function teacherAiItem(user, id) {
     </div>
   </div>`;
 
-  return pageShell({ user, role: 'teacher', title: '原卷详情', active: 'ai_check', body, extraCss: AI_MATH_CSS, extraJs: KATEX_JS });
+  const toggleJs = `<script>(function(){ var g=document.getElementById('taiGrid'); var b=document.getElementById('taiLayoutToggle'); if(!g||!b) return; b.addEventListener('click', function(){ g.classList.toggle('is-stacked'); b.textContent = g.classList.contains('is-stacked') ? '切换为左右布局' : '切换为上下布局'; }); })();</script>`;
+  return pageShell({ user, role: 'teacher', title: '原卷详情', active: 'ai_check', body, extraCss: AI_MATH_CSS, extraJs: KATEX_JS + toggleJs });
 }
 
 module.exports = { teacherAiCheck, teacherAiReport, teacherAiItem };
