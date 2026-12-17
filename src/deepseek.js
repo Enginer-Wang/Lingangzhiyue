@@ -281,4 +281,60 @@ async function gradePhotoSubmission({ dataUrl, questions, timeoutMs }) {
   return { student_name: String(parsed.student_name || '').trim(), answers, summary: String(parsed.summary || '').trim(), model: r.model, ms: Date.now() - t0 };
 }
 
-module.exports = { getConfig, chatCompletion, analyzeHomeworkPhoto, extractJson, normalizeResult, parseHomeworkImage, gradePhotoSubmission, normalizeParsed };
+function maskKey(k) {
+  if (!k) return '';
+  const s = String(k);
+  if (s.length <= 8) return '••••••••';
+  return s.slice(0, 4) + '••••••••' + s.slice(-4);
+}
+
+// 管理员保存配置：写入 data/ai-config.json（getConfig 每次调用都会重新读文件，保存后立即生效）
+function saveConfig(patch = {}) {
+  const p = configPath();
+  let cur = {};
+  try { if (fs.existsSync(p)) cur = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { cur = {}; }
+  if (patch.api_key != null && String(patch.api_key).trim()) cur.api_key = String(patch.api_key).trim();
+  if (patch.model != null && String(patch.model).trim()) cur.model = String(patch.model).trim();
+  if (patch.base_url != null && String(patch.base_url).trim()) cur.base_url = String(patch.base_url).trim().replace(/\/+$/, '');
+  if (!cur.base_url) cur.base_url = DEFAULT_BASE;
+  if (!cur.model) cur.model = DEFAULT_MODEL;
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, JSON.stringify(cur, null, 2), 'utf8');
+  return getConfig();
+}
+
+// 查询 DeepSeek 账户可用余额
+async function getBalance(timeoutMs = 20000) {
+  const cfg = getConfig();
+  if (!cfg.apiKey) return { ok: false, error: '未配置 API Key' };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const r = await fetch(cfg.baseUrl + '/user/balance', { headers: { Authorization: 'Bearer ' + cfg.apiKey }, signal: controller.signal });
+    const text = await r.text();
+    if (!r.ok) return { ok: false, status: r.status, error: 'HTTP ' + r.status + ' ' + text.slice(0, 200) };
+    const j = JSON.parse(text);
+    return { ok: true, is_available: Boolean(j.is_available), balance_infos: Array.isArray(j.balance_infos) ? j.balance_infos : [], checked_at: new Date().toISOString() };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  } finally { clearTimeout(timer); }
+}
+
+// 连通性测试：真实调用一次极小 chat 请求
+async function testConnection(timeoutMs = 30000) {
+  const cfg = getConfig();
+  if (!cfg.apiKey) return { ok: false, error: '未配置 API Key' };
+  const t0 = Date.now();
+  try {
+    const r = await chatCompletion([{ role: 'user', content: '只回复 OK' }], { max_tokens: 8, timeoutMs });
+    return { ok: true, ms: Date.now() - t0, model: r.model, reply: String(r.content || '').slice(0, 40) };
+  } catch (e) {
+    return { ok: false, ms: Date.now() - t0, error: e.message };
+  }
+}
+
+module.exports = {
+  getConfig, chatCompletion, analyzeHomeworkPhoto, extractJson, normalizeResult,
+  parseHomeworkImage, gradePhotoSubmission, normalizeParsed,
+  maskKey, saveConfig, getBalance, testConnection,
+};

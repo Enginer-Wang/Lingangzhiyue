@@ -24,7 +24,7 @@ const ROLES = [
   { name: 'teacher', user: 'teacher', pages: ['/teacher/dashboard','/teacher/workbench','/teacher/learning_analytics','/teacher/risk_students','/teacher/grading_records','/teacher/tasks','/teacher/homework','/teacher/ai-check','/teacher/ai-check/report?id=1','/teacher/ai-check/item?id=1','/teacher/essay','/teacher/reading','/teacher/classes','/teacher/question_bank','/teacher/question_bank/paper_center','/teacher/groups','/teacher/combo_list','/teacher/video_courses','/game/random_picker','/teacher/dashboard?page=game','/teacher/dashboard?page=shixiaozhi'] },
   // 学生端已合并至家长端：家长可用孩子的学习功能
   { name: 'parent', user: 'parent', pages: ['/parent/home','/parent/homework','/parent/homework/detail?id=1','/parent/grades','/parent/wrong','/parent/report','/parent/paper','/parent/video','/parent/profile'] },
-  { name: 'admin', user: 'admin', pages: ['/school_admin/dashboard','/school_admin/students','/school_admin/classes','/school_admin/teachers','/school_admin/subjects','/school_admin/school','/school_admin/settings','/school_admin/import','/school_admin/workbench_banners','/school_admin/finance','/school_admin/notifications','/school_admin/profile'] },
+  { name: 'admin', user: 'admin', pages: ['/school_admin/dashboard','/school_admin/students','/school_admin/classes','/school_admin/teachers','/school_admin/subjects','/school_admin/school','/school_admin/settings','/school_admin/ai_settings','/school_admin/import','/school_admin/workbench_banners','/school_admin/finance','/school_admin/notifications','/school_admin/profile'] },
 ];
 
 (async () => {

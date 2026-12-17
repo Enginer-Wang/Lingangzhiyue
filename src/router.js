@@ -8,6 +8,7 @@ const api = require('./api');
 const scan = require('./scan');
 const aiScan = require('./ai_scan');
 const homeworkAi = require('./homework_ai');
+const aiAdmin = require('./ai_admin');
 const aiViews = require('./views/ai_views');
 const scanViews = require('./views/scan_views');
 const crud = require('./crud');
@@ -415,6 +416,30 @@ async function handleApi(req, res, pathname, url) {
       const user = getUser(req);
       if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
       crud.handleSettingsSave(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/admin/ai-settings': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      aiAdmin.handleGet(req, res);
+      return;
+    }
+    case '/api/admin/ai-settings/save': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      await aiAdmin.handleSave(req, res, await parseJsonBody(req));
+      return;
+    }
+    case '/api/admin/ai-settings/test': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      await aiAdmin.handleTest(req, res);
+      return;
+    }
+    case '/api/admin/ai-settings/balance': {
+      const user = getUser(req);
+      if (!user || user.role !== 'admin') { json(res, 401, { success: false, error: '无权限' }); return; }
+      await aiAdmin.handleBalance(req, res);
       return;
     }
     case '/api/qrcode/generate':

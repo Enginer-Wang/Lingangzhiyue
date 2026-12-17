@@ -74,6 +74,7 @@ const ADMIN_NAV = [
     { href: '/school_admin/teachers', label: '教师管理', icon: 'users', active: 'teachers' },
     { href: '/school_admin/subjects', label: '学科管理', icon: 'essay', active: 'subjects' },
     { href: '/school_admin/school', label: '学校管理', icon: 'school', active: 'school' },
+    { href: '/school_admin/ai_settings', label: 'AI API 设置', icon: 'ai', active: 'ai_settings' },
   ]},
   { section: '数据管理', items: [
     { href: '/school_admin/import', label: '数据导入', icon: 'scan', active: 'import' },

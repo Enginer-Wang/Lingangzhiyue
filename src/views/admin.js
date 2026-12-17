@@ -247,6 +247,127 @@ window.saveSettings = function(){ fetch('/api/settings/save',{method:'POST',head
   return pageShell({ user, role: 'admin', title: '系统设置', active: 'settings', body, extraJs });
 }
 
+// ---------- AI API 设置（API Token / 连通性 / 实时余额） ----------
+function adminAiSettings(user) {
+  const ds = require('../deepseek');
+  const cfg = ds.getConfig();
+  const masked = ds.maskKey(cfg.apiKey);
+  const modelOpts = ['deepseek-flash', 'deepseek-v4-pro'];
+  if (!modelOpts.includes(cfg.model)) modelOpts.push(cfg.model);
+
+  const body = pageHead('AI API 设置', '管理 DeepSeek 视觉大模型的 API Token、模型与连通性，实时查看可用余额。') + `
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><i class="fas fa-robot"></i>当前 AI 配置</div>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+        <div><div style="font-size:0.74rem;color:var(--text-mute);">API 状态</div><div id="aiCfgStatus" style="font-weight:700;margin-top:4px;">${cfg.apiKey ? badge('已配置', 'green') : badge('未配置', 'red')}</div></div>
+        <div><div style="font-size:0.74rem;color:var(--text-mute);">模型</div><div id="aiCfgModel" style="font-weight:700;margin-top:4px;">${esc(cfg.model)}</div></div>
+        <div><div style="font-size:0.74rem;color:var(--text-mute);">API Key</div><div id="aiCfgKey" style="font-weight:700;margin-top:4px;font-family:monospace;">${esc(masked || '—')}</div></div>
+      </div>
+      <div style="font-size:0.82rem;color:var(--text-sub);">Base URL：<span id="aiCfgBase">${esc(cfg.baseUrl)}</span></div>
+      <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="aiTest()"><i class="fas fa-plug"></i>测试连通性</button>
+        <span id="aiTestResult" style="font-size:0.84rem;color:var(--text-sub);">尚未测试</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><i class="fas fa-wallet"></i>API 可用余额
+        <button class="btn btn-ghost btn-sm" style="margin-left:auto;" onclick="aiLoadBalance()"><i class="fas fa-rotate"></i>刷新余额</button>
+      </div>
+      <div id="aiBalanceBox" style="min-height:66px;display:flex;align-items:center;color:var(--text-mute);font-size:0.86rem;">点击「刷新余额」查询</div>
+      <div id="aiBalanceTime" style="font-size:0.76rem;color:var(--text-mute);margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <div class="card-title"><i class="fas fa-key"></i>修改 API 配置</div>
+    <div class="grid-2">
+      <div class="field"><label>API Token（DeepSeek API Key）</label>
+        <input type="password" id="aiKeyInput" placeholder="留空表示不修改；当前：${esc(masked || '未配置')}" autocomplete="off">
+      </div>
+      <div class="field"><label>模型</label>
+        <select id="aiModel">${modelOpts.map((m) => `<option value="${esc(m)}" ${m === cfg.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
+      </div>
+      <div class="field"><label>Base URL</label><input type="text" id="aiBase" value="${esc(cfg.baseUrl)}"></div>
+      <div class="field"><label>&nbsp;</label>
+        <button class="btn btn-primary" onclick="aiSave()"><i class="fas fa-floppy-disk"></i>保存并测试</button>
+      </div>
+    </div>
+    <div id="aiSaveResult" style="font-size:0.86rem;margin-top:8px;"></div>
+    <div style="margin-top:10px;padding:10px 12px;background:#f8fbff;border:1px solid #dbeafe;border-radius:10px;font-size:0.8rem;color:#475569;line-height:1.7;">
+      <i class="fas fa-shield-halved" style="color:#2563eb;"></i> API Key 仅保存在服务器本地 <code>data/ai-config.json</code>（已加入 .gitignore，不会提交到仓库），页面只显示脱敏后的 Key。保存后立即生效，无需重启服务。
+    </div>
+  </div>`;
+
+  const extraJs = `<script>
+(function(){
+  function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  window.aiLoadBalance = function(){
+    var box = document.getElementById('aiBalanceBox');
+    box.innerHTML = '<span style="color:var(--text-mute);">查询中…</span>';
+    fetch('/api/admin/ai-settings/balance', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' })
+      .then(function(r){ return r.json(); }).then(function(d){
+        var b = d.balance || {};
+        if (!b.ok) { box.innerHTML = '<span style="color:#dc2626;font-size:0.86rem;"><i class="fas fa-xmark"></i> ' + escHtml(b.error || '查询失败') + '</span>'; return; }
+        var infos = b.balance_infos || [];
+        var html = '';
+        if (infos.length) {
+          infos.forEach(function(x){
+            html += '<div style="width:100%;"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;">' +
+              '<span style="font-size:2rem;font-weight:800;color:#2563eb;">' + escHtml(x.total_balance) + '</span>' +
+              '<span style="font-size:0.86rem;color:var(--text-sub);">' + escHtml(x.currency) + '</span>' +
+              '<span class="badge ' + (b.is_available ? 'badge-green' : 'badge-red') + '">' + (b.is_available ? '可用' : '不可用') + '</span></div>' +
+              '<div style="font-size:0.78rem;color:var(--text-mute);margin-top:4px;">充值余额 ' + escHtml(x.topped_up_balance) + ' · 赠送余额 ' + escHtml(x.granted_balance) + '</div></div>';
+          });
+        } else html = '<span style="color:var(--text-sub);">暂无余额信息</span>';
+        box.innerHTML = html;
+        document.getElementById('aiBalanceTime').textContent = '更新时间 ' + new Date().toLocaleTimeString() + '（每 30 秒自动刷新）';
+      }).catch(function(){ box.innerHTML = '<span style="color:#dc2626;">网络错误</span>'; });
+  };
+
+  window.aiTest = function(){
+    var el = document.getElementById('aiTestResult');
+    el.textContent = '测试中…'; el.style.color = 'var(--text-sub)';
+    fetch('/api/admin/ai-settings/test', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' })
+      .then(function(r){ return r.json(); }).then(function(d){
+        var t = d.test || {};
+        if (t.ok) { el.innerHTML = '<span style="color:#059669;"><i class="fas fa-circle-check"></i> 连通成功 · ' + escHtml(t.model) + ' · ' + t.ms + 'ms</span>'; }
+        else { el.innerHTML = '<span style="color:#dc2626;"><i class="fas fa-xmark"></i> 连通失败：' + escHtml(t.error || '未知错误') + '</span>'; }
+      }).catch(function(){ el.textContent = '网络错误'; });
+  };
+
+  window.aiSave = function(){
+    var key = document.getElementById('aiKeyInput').value.trim();
+    var model = document.getElementById('aiModel').value;
+    var base = document.getElementById('aiBase').value.trim();
+    var el = document.getElementById('aiSaveResult');
+    el.textContent = '保存并测试中…'; el.style.color = 'var(--text-sub)';
+    fetch('/api/admin/ai-settings/save', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ api_key: key, model: model, base_url: base }) })
+      .then(function(r){ return r.json(); }).then(function(d){
+        if (!d.success) { el.textContent = '保存失败：' + (d.error || ''); el.style.color = '#dc2626'; return; }
+        document.getElementById('aiKeyInput').value = '';
+        document.getElementById('aiCfgKey').textContent = d.key_masked || '—';
+        document.getElementById('aiCfgModel').textContent = d.model || '';
+        document.getElementById('aiCfgBase').textContent = d.base_url || '';
+        document.getElementById('aiCfgStatus').innerHTML = d.configured ? '<span class="badge badge-green">已配置</span>' : '<span class="badge badge-red">未配置</span>';
+        var t = d.test || {};
+        el.innerHTML = t.ok
+          ? '<span style="color:#059669;"><i class="fas fa-circle-check"></i> 已保存，连通成功 · ' + escHtml(t.model) + ' · ' + t.ms + 'ms</span>'
+          : '<span style="color:#b45309;"><i class="fas fa-triangle-exclamation"></i> 已保存，但连通测试失败：' + escHtml(t.error || '') + '</span>';
+        aiLoadBalance();
+      }).catch(function(){ el.textContent = '网络错误'; el.style.color = '#dc2626'; });
+  };
+
+  aiLoadBalance();
+  setInterval(aiLoadBalance, 30000);
+})();
+</script>`;
+
+  return pageShell({ user, role: 'admin', title: 'AI API 设置', active: 'ai_settings', body, extraJs });
+}
+
 function renderPage(user, pathname) {
   switch (pathname) {
     case '/school_admin/dashboard': return adminDashboard(user);
@@ -261,6 +382,7 @@ function renderPage(user, pathname) {
     case '/school_admin/subjects': return adminSubjects(user);
     case '/school_admin/school': return adminSchool(user);
     case '/school_admin/settings': return adminSettings(user);
+    case '/school_admin/ai_settings': return adminAiSettings(user);
     default: return null;
   }
 }
@@ -268,5 +390,5 @@ function renderPage(user, pathname) {
 module.exports = {
   adminDashboard, adminStudents, adminClasses, adminTeachers, adminImport,
   adminBanners, adminFinance, adminNotifications, adminProfile,
-  adminSubjects, adminSchool, adminSettings, renderPage,
+  adminSubjects, adminSchool, adminSettings, adminAiSettings, renderPage,
 };

@@ -57,7 +57,18 @@
 旧的学生端链接（`/student/*`）会 302 跳转到家长端对应页面；学生账号登录会被拒绝并提示使用家长账号。
 
 ### 学校管理端
-数据概览 · 学生管理 · 班级管理 · 教师管理 · 学科管理 · 学校管理 · 数据导入 · Banner 图设置 · 费用管理 · 消息通知 · 系统设置 · 个人中心
+数据概览 · 学生管理 · 班级管理 · 教师管理 · 学科管理 · 学校管理 · **AI API 设置** · 数据导入 · Banner 图设置 · 费用管理 · 消息通知 · 系统设置 · 个人中心
+
+#### AI API 设置（`/school_admin/ai_settings`）
+管理员可在此页面：
+- 查看当前 AI 配置（API 状态 / 模型 / 脱敏 Key）
+- 填入 DeepSeek **API Token** 保存（写入 `data/ai-config.json`，即时生效，无需重启）
+- 选择模型（`deepseek-flash` / `deepseek-v4-pro`）与 Base URL
+- **测试连通性**（真实调用一次极小 chat 请求，返回耗时）
+- **实时展示 API 可用余额**（`GET /user/balance`，页面每 30 秒自动刷新，也可手动刷新）
+- Key 只保存在本地文件，页面只显示脱敏形式；不会提交到仓库
+
+API：`/api/admin/ai-settings`（状态）、`/save`（保存并测试）、`/test`（连通性）、`/balance`（余额）——均仅管理员可访问。
 
 ### 通用
 登录 / 登出 / 注册 · 滑块验证码 · 短信登录 · 扫码登录 · 个人中心（主题、侧栏、改密）· 全局个人中心与登出入口（顶栏头像菜单）
@@ -251,6 +262,7 @@ smartviso/
     ├── deepseek.js            # DeepSeek 视觉大模型客户端（真实 AI 识别）
     ├── ai_scan.js             # 真实 AI 作业分析：上传 / 批改 / 入库 / 分析
     ├── homework_ai.js         # 试卷解析 / 家长拍照提交批改 / 作业完成进度
+    ├── ai_admin.js            # 管理员 AI 配置 / 连通性测试 / 余额查询
     ├── ai-seed-data.json      # 二年级口算小测 · 真实 AI 分析结果（种子 fixture）
     └── views/
         ├── login.js           # 登录页
@@ -261,7 +273,7 @@ smartviso/
         ├── ai_views.js        # AI 作业分析：上传 / 报告 / 原卷详情
         ├── student.js         # 学生端视图（已并入家长端复用）
         ├── parent.js          # 家长端
-        ├── admin.js           # 学校管理端
+        ├── admin.js           # 学校管理端（含 AI API 设置）
         └── profile.js         # 个人中心
 ```
 
@@ -277,7 +289,7 @@ smartviso/
 | 教师 | `/teacher/dashboard` `/teacher/workbench` `/teacher/tasks` `/teacher/homework` `/teacher/homework/detail?id=` `/teacher/ai-check` `/teacher/ai-check/report?id=` `/teacher/ai-check/item?id=` `/teacher/scan`（→ ai-check） `/teacher/scan/class?id=` `/teacher/scan/student?id=` `/teacher/cards` `/teacher/essay` `/teacher/reading` `/teacher/picker` `/teacher/learning_analytics` `/teacher/risk_students` `/teacher/grading_records` `/teacher/question_bank` `/teacher/question_bank/paper_center` `/teacher/groups` `/teacher/combo_list` `/teacher/video_courses` `/teacher/classes` `/game/random_picker` `/teacher/dashboard?page=game` `/teacher/dashboard?page=shixiaozhi` |
 | 家长 | `/parent/home` `/parent` `/parent/homework` `/parent/homework/detail?id=` `/parent/grades` `/parent/wrong` `/parent/report` `/parent/video` `/parent/paper` `/parent/profile` `/parent/scan/detail?id=` |
 | 家长（原学生端） | 旧链接 `/student/*` 302 → `/parent/*`；`/student/login` → `/parent/index` |
-| 管理员 | `/school_admin/dashboard` `/school_admin/students` `/school_admin/classes` `/school_admin/teachers` `/school_admin/subjects` `/school_admin/school` `/school_admin/import` `/school_admin/workbench_banners` `/school_admin/finance` `/school_admin/notifications` `/school_admin/settings` `/school_admin/profile` |
+| 管理员 | `/school_admin/dashboard` `/school_admin/students` `/school_admin/classes` `/school_admin/teachers` `/school_admin/subjects` `/school_admin/school` `/school_admin/import` `/school_admin/workbench_banners` `/school_admin/finance` `/school_admin/notifications` `/school_admin/settings` `/school_admin/ai_settings` `/school_admin/profile` |
 
 ### API
 
@@ -304,7 +316,8 @@ smartviso/
 | POST | `/api/subject/add` `/api/subject/delete` | 学科管理 |
 | POST | `/api/school/update` `/api/settings/save` | 学校与系统设置 |
 | POST | `/api/parent/bind` `/api/parent/password` | 家长绑定子女 / 改密 |
-| POST | `/api/password` | 任意角色修改密码 |
+| POST | /api/password | 任意角色修改密码 |
+| POST | /api/admin/ai-settings /api/admin/ai-settings/save /api/admin/ai-settings/test /api/admin/ai-settings/balance | 管理员：AI API 设置 / 保存并测试 / 连通性 / 余额 |
 | POST | `/api/invite/create` `/api/invite/disable` | 邀请码 |
 | POST | `/api/qrcode/generate` `/api/qrcode/status` `/api/qrcode/do_login` `/api/qrcode/confirm` | 扫码登录 |
 
