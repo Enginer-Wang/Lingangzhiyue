@@ -398,9 +398,60 @@ async function analyzeFreeformHomework({ dataUrl, timeoutMs }) {
   };
 }
 
+// 识别「标准答案」照片 → 返回每题的标准答案（供老师布置作业 / 教师端批改参考）
+const ANSWER_PROMPT = `你是一位老师，正在识别一份「标准答案」照片（可能是教师用书答案页或手写标准答案）。请提取每一题的标准答案。
+
+严格输出 JSON（不要输出 JSON 以外的任何文字）：
+{
+  "answers": [
+    { "no": 1, "answer": "3", "analysis": "三八二十四" }
+  ],
+  "summary": "一句话说明"
+}
+规则：
+1. no 为题号（从 1 开始，与题目列表顺序对应）。
+2. answer 为标准答案原文（数学计算写结果，如 3、"6……3"）。
+3. analysis 可选：简短解析。
+4. 若提供了题目列表，请按题号一一对应作答。
+5. 只输出 JSON。
+题目列表：`;
+
+function normalizeAnswers(obj) {
+  let arr = [];
+  if (obj && Array.isArray(obj.answers)) arr = obj.answers;
+  else if (obj && Array.isArray(obj.problems)) arr = obj.problems;
+  else if (obj && Array.isArray(obj.questions)) arr = obj.questions;
+  return (arr || []).map((a, i) => ({
+    no: Number(a.no || a.index || i + 1) || i + 1,
+    answer: String(a.answer != null ? a.answer : (a.correct_answer != null ? a.correct_answer : '')).trim(),
+    analysis: String(a.analysis || a.explanation || a.solution || '').trim(),
+  })).filter((a) => a.answer !== '');
+}
+
+async function parseAnswerSheet({ dataUrl, questions, timeoutMs }) {
+  let list = '';
+  if (Array.isArray(questions) && questions.length) {
+    list = questions.map((q, i) => {
+      const no = q.idx || q.no || i + 1;
+      const t = { choice: '选择题', judge: '判断题', fill: '填空题', short: '解答题' }[q.type] || q.type || '题目';
+      return `${no}. [${t}] ${q.content || ''}${q.options ? ' 选项：' + q.options : ''}`;
+    }).join('\n');
+  }
+  const messages = [
+    { role: 'system', content: '你是老师，正在整理标准答案。只输出 JSON。' },
+    { role: 'user', content: [{ type: 'text', text: ANSWER_PROMPT + '\n' + list }, { type: 'image_url', image_url: { url: dataUrl } }] },
+  ];
+  const t0 = Date.now();
+  const r = await chatCompletion(messages, { max_tokens: 3000, json: true, timeoutMs: timeoutMs || 120000 });
+  const parsed = extractJson(r.content);
+  if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
+  return { answers: normalizeAnswers(parsed), summary: String(parsed.summary || '').trim(), model: r.model, ms: Date.now() - t0 };
+}
+
 module.exports = {
   getConfig, chatCompletion, analyzeHomeworkPhoto, extractJson, normalizeResult,
   parseHomeworkImage, gradePhotoSubmission, normalizeParsed,
   maskKey, saveConfig, getBalance, testConnection,
   analyzeFreeformHomework, normalizeFreeProblems,
+  parseAnswerSheet, normalizeAnswers,
 };

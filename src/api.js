@@ -224,11 +224,13 @@ function handleHomeworkCreate(req, res, body, user) {
   const total = questions.reduce((s, q) => s + (Number(q.score) || 5), 0) || Number(body.total_score) || 100;
   const deadline = body.deadline || (todayStr() + 'T23:00:00');
   const paperImage = (typeof body.paper_image === 'string' && body.paper_image.startsWith('/images/')) ? body.paper_image : null;
-  const insHw = db.prepare(`INSERT INTO homework (teacher_id, subject_id, class_id, title, deadline, total_score, type, status, created_at, paper_image)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const answerImage = (typeof body.answer_image === 'string' && body.answer_image.startsWith('/images/')) ? body.answer_image : null;
+  const kind = String(body.kind || '').trim().slice(0, 40) || null;
+  const insHw = db.prepare(`INSERT INTO homework (teacher_id, subject_id, class_id, title, deadline, total_score, type, status, created_at, paper_image, kind, answer_image)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const hwId = insHw.run(
     user.id, Number(body.subject_id) || 2, Number(body.class_id) || 3, title, deadline,
-    total, body.mode === 'photo' ? 'photo' : 'online', 'published', todayStr(), paperImage,
+    total, body.mode === 'photo' ? 'photo' : 'online', 'published', todayStr(), paperImage, kind, answerImage,
   ).lastInsertRowid;
   const insQ = db.prepare(`INSERT INTO questions (homework_id, idx, type, content, options, answer, score, analysis, solution)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);

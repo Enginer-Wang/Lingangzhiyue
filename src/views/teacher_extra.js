@@ -143,7 +143,7 @@ function teacherHomework(user, dateSel) {
   const trs = rows.length ? rows.map((h) => {
     const [sLabel, sColor] = HW_STATUS[h.status] || [h.status, 'gray'];
     return `<tr>
-      <td><div style="font-weight:600;">${escapeHtml(h.title)}</div><div style="color:var(--text-mute);font-size:0.76rem;">${escapeHtml(h.type === 'photo' ? '拍照上传' : '在线作答')}</div></td>
+      <td><div style="font-weight:600;">${escapeHtml(h.title)}</div><div style="color:var(--text-mute);font-size:0.76rem;">${h.kind ? escapeHtml(h.kind) + ' · ' : ''}${escapeHtml(h.type === 'photo' ? '拍照上传' : '在线作答')}</div></td>
       <td>${escapeHtml(h.subj_name || '—')}</td>
       <td>${escapeHtml(h.class_name || '—')}</td>
       <td>${escapeHtml(fmtDate(h.deadline))}</td>
@@ -170,14 +170,24 @@ function teacherHomework(user, dateSel) {
       <input type="hidden" id="hwPaperImage" value="">
     </div>
 
+    <div style="background:#fffaf0;border:1px solid #fde68a;border-radius:14px;padding:14px 16px;margin-bottom:14px;">
+      <div style="font-weight:700;margin-bottom:8px;"><i class="fas fa-check-double" style="color:#d97706;"></i> 上传标准答案（可选 · AI 记录参考）</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <input type="file" id="hwAnsFile" accept="image/*">
+        <span id="hwAnsStatus" style="font-size:0.84rem;color:var(--text-sub);"></span>
+      </div>
+      <div style="font-size:0.78rem;color:var(--text-mute);margin-top:6px;">上传教师用书答案 / 手写标准答案照片 → AI 识别后将「正确答案」与「解析」自动填入下方题目 → 家长上传孩子当天作业照片时，AI 按此标准答案逐题批改。</div>
+      <input type="hidden" id="hwAnsImage" value="">
+    </div>
+
     <div class="grid-2">
       <div class="field"><label>作业标题</label><input type="text" id="hwTitle" placeholder="如：Unit 3 词汇巩固练习"></div>
       <div class="field"><label>截止时间</label><input type="datetime-local" id="hwDeadline"></div>
-      <div class="field"><label>科目</label><select id="hwSubject">${subjOpts}</select></div>
+      <div class="field"><label>学科</label><select id="hwSubject">${subjOpts}</select></div>
       <div class="field"><label>班级</label><select id="hwClass">${classOpts}</select></div>
       <div class="field"><label>满分</label><input type="number" id="hwScore" value="100"></div>
       <div class="field"><label>预计用时</label><input type="text" id="hwDuration" placeholder="如：30 分钟"></div>
-      <div class="field"><label>作业类型（AI 识别）</label><input type="text" id="hwKind" placeholder="如：口算练习 / 单元测试"></div>
+      <div class="field"><label>作业类型</label><input type="text" id="hwKind" list="hwKindList" placeholder="如：口算练习 / 单元测试"><datalist id="hwKindList"><option value="日常作业"><option value="口算练习"><option value="单元测试"><option value="期中考试"><option value="期末考试"><option value="假期作业"><option value="作文"><option value="实践作业"></datalist></div>
     </div>
     <div class="field"><label>提交方式</label>
       <div style="display:flex;gap:20px;">
@@ -224,7 +234,16 @@ function teacherHomework(user, dateSel) {
 (function(){
   var btn = document.getElementById('toggleCreate');
   var panel = document.getElementById('createPanel');
-  if (btn && panel) btn.addEventListener('click', function(){ panel.classList.toggle('hidden'); });
+  if (btn && panel) btn.addEventListener('click', function(){
+    panel.classList.toggle('hidden');
+    var dl = document.getElementById('hwDeadline');
+    if (dl && !dl.value) {
+      var d = new Date(); d.setHours(23, 0, 0, 0);
+      var p = function(n){ return (n < 10 ? '0' : '') + n; };
+      dl.value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    if (!panel.classList.contains('hidden')) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   if (panel && location.search.indexOf('ai=1') >= 0) { panel.classList.remove('hidden'); setTimeout(function(){ panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100); }
 
   // 题目编辑器
@@ -295,18 +314,56 @@ function teacherHomework(user, dateSel) {
     fr.readAsDataURL(f);
   });
 
+  // 上传「标准答案」→ AI 识别 → 回填每道题的答案与解析（作为家长拍照作业的批改参考）
+  var ansFile = document.getElementById('hwAnsFile');
+  if (ansFile) ansFile.addEventListener('change', function(){
+    var f = ansFile.files && ansFile.files[0];
+    if (!f) return;
+    var st = document.getElementById('hwAnsStatus');
+    st.textContent = 'AI 识别标准答案中… 请稍候'; st.style.color = '#2563eb';
+    var qs = [];
+    qList.querySelectorAll('.q-row').forEach(function(r){
+      var c = r.querySelector('.q-content').value.trim();
+      if (c) qs.push({ type: r.querySelector('.q-type').value, content: c, options: r.querySelector('.q-options') ? r.querySelector('.q-options').value.trim() : '' });
+    });
+    var fr = new FileReader();
+    fr.onload = function(){
+      fetch('/api/homework/ai-answers', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: fr.result, questions: qs }) })
+      .then(function(r){ return r.json(); }).then(function(d){
+        if (!d.success) { st.textContent = '识别失败：' + (d.error || ''); st.style.color = '#dc2626'; return; }
+        var rows = qList.querySelectorAll('.q-row');
+        var filled = 0;
+        (d.answers || []).forEach(function(a){
+          var i = Number(a.no) - 1;
+          var r = rows[i]; if (!r) return;
+          var an = r.querySelector('.q-answer');
+          if (an && a.answer) { an.value = a.answer; filled++; }
+          var al = r.querySelector('.q-analysis');
+          if (al && a.analysis && !al.value.trim()) al.value = a.analysis;
+        });
+        if (d.image_path) document.getElementById('hwAnsImage').value = d.image_path;
+        st.textContent = '已识别标准答案 ' + (d.answers || []).length + ' 题，回填 ' + filled + ' 题' + (d.summary ? '（' + d.summary + '）' : '');
+        st.style.color = '#059669';
+      }).catch(function(){ st.textContent = '网络错误'; st.style.color = '#dc2626'; });
+    };
+    fr.readAsDataURL(f);
+  });
+
   // 发布作业
   var sub = document.getElementById('hwSubmit');
   if (sub) sub.addEventListener('click', function(){
     var title = document.getElementById('hwTitle').value.trim();
     if (!title) { alert('请填写作业标题'); return; }
+    if (!document.getElementById('hwDeadline').value) { alert('请选择截止时间'); return; }
+    if (!document.getElementById('hwSubject').value) { alert('请选择学科'); return; }
+    if (!document.getElementById('hwClass').value) { alert('请选择班级'); return; }
     var questions = [];
     qList.querySelectorAll('.q-row').forEach(function(r){
       var content = r.querySelector('.q-content').value.trim();
       var answer = r.querySelector('.q-answer').value.trim();
       if (!content) return;
       var optRaw = r.querySelector('.q-options') ? r.querySelector('.q-options').value.trim() : '';
-      var options = optRaw ? optRaw.split(/[,，\n]/).map(function(s){ return s.trim(); }).filter(Boolean) : [];
+      var options = optRaw ? optRaw.split(/[,，\\n]/).map(function(s){ return s.trim(); }).filter(Boolean) : [];
       questions.push({
         type: r.querySelector('.q-type').value,
         content: content,
@@ -326,6 +383,8 @@ function teacherHomework(user, dateSel) {
       total_score: document.getElementById('hwScore').value || 100,
       mode: modeEl ? modeEl.value : 'online',
       paper_image: document.getElementById('hwPaperImage').value || '',
+      answer_image: document.getElementById('hwAnsImage').value || '',
+      kind: document.getElementById('hwKind').value.trim(),
       questions: questions,
     };
     sub.disabled = true; sub.textContent = '发布中…';
@@ -774,6 +833,7 @@ function teacherHomeworkDetail(user, id) {
       <div style="font-weight:600;">${i + 1}. [${typeLabel}] ${escapeHtml(q.content)} <span style="color:var(--text-mute);font-weight:500;font-size:0.78rem;">(${q.score} 分)</span></div>
       ${opts ? `<div style="color:var(--text-sub);font-size:0.82rem;margin-top:4px;">选项：${escapeHtml(opts)}</div>` : ''}
       <div style="color:var(--green);font-size:0.8rem;margin-top:4px;">参考答案：${escapeHtml(q.answer || '—')}</div>
+      ${q.analysis || q.solution ? `<div style="color:var(--text-sub);font-size:0.8rem;margin-top:2px;">解析：${escapeHtml(q.analysis || q.solution)}</div>` : ''}
     </div>`;
   }).join('') : emptyState('暂无题目');
 
@@ -801,7 +861,7 @@ function teacherHomeworkDetail(user, id) {
   <div class="page-head">
     <div>
       <div class="ph-title">${escapeHtml(hw.title)}</div>
-      <div class="ph-desc">${escapeHtml(subj ? subj.name : '—')} · ${escapeHtml(cls ? cls.name : '—')} · 截止 ${escapeHtml(fmtDate(hw.deadline))} · ${escapeHtml(hw.type === 'photo' ? '图片作业（家长拍照上传）' : '在线作答')}</div>
+      <div class="ph-desc">${hw.kind ? escapeHtml(hw.kind) + ' · ' : ''}${escapeHtml(subj ? subj.name : '—')} · ${escapeHtml(cls ? cls.name : '—')} · 截止 ${escapeHtml(fmtDate(hw.deadline))} · ${escapeHtml(hw.type === 'photo' ? '图片作业（家长拍照上传）' : '在线作答')}</div>
     </div>
     <a class="btn btn-outline" href="/teacher/homework"><i class="fas fa-arrow-left"></i>返回列表</a>
   </div>
@@ -823,6 +883,15 @@ function teacherHomeworkDetail(user, id) {
     <div class="card-title"><i class="fas fa-image"></i>作业原卷（教师上传的试卷 / 练习题）</div>
     <img src="${escapeHtml(hw.paper_image)}" alt="作业原卷" style="max-width:520px;width:100%;border-radius:12px;border:1px solid var(--border-subtle);display:block;">
   </div>` : ''}
+
+  <div class="card" style="margin-bottom:16px;">
+    <div class="card-title"><i class="fas fa-check-double"></i>标准答案（AI 记录参考）
+      <label class="btn btn-primary btn-sm" style="font-weight:500;cursor:pointer;margin-left:10px;"><i class="fas fa-upload"></i>${hw.answer_image ? '重新上传标准答案' : '上传标准答案'}<input type="file" id="hwAnsReFile" accept="image/*" style="display:none;"></label>
+      <span id="hwAnsReStatus" style="font-weight:400;font-size:0.78rem;color:var(--text-mute);margin-left:8px;"></span>
+    </div>
+    ${hw.answer_image ? `<img src="${escapeHtml(hw.answer_image)}" alt="标准答案" style="max-width:520px;width:100%;border-radius:12px;border:1px solid var(--border-subtle);display:block;margin-bottom:8px;">` : ''}
+    <div style="font-size:0.82rem;color:var(--text-sub);">上传教师用书答案 / 手写标准答案照片 → AI 识别 → 自动回填每题「参考答案」与解析 → 家长上传孩子当天作业照片时，AI 按此标准答案逐题批改。</div>
+  </div>
 
   <div class="grid-2">
     <div class="card">
@@ -852,6 +921,27 @@ function teacherHomeworkDetail(user, id) {
         }).catch(function(){});
     }
     setInterval(refresh, 5000);
+
+    // 上传标准答案 → AI 识别 → 回填每题参考答案
+    var ansRe = document.getElementById('hwAnsReFile');
+    if (ansRe) ansRe.addEventListener('change', function(){
+      var f = ansRe.files && ansRe.files[0]; if (!f) return;
+      var st = document.getElementById('hwAnsReStatus'); st.textContent = 'AI 识别标准答案中…'; st.style.color = '#2563eb';
+      var fr = new FileReader();
+      fr.onload = function(){
+        fetch('/api/homework/ai-answers', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: fr.result, homework_id: ${hw.id} }) })
+          .then(function(r){ return r.json(); }).then(function(d){
+            if (!d.success) { st.textContent = '识别失败：' + (d.error || ''); st.style.color = '#dc2626'; return; }
+            st.textContent = '已识别 ' + (d.answers || []).length + ' 题，正在保存…';
+            return fetch('/api/homework/save-answers', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ homework_id: ${hw.id}, answers: d.answers || [], image_path: d.image_path || '' }) })
+              .then(function(r){ return r.json(); }).then(function(s){
+                if (s.success) { st.textContent = '已写入 ' + s.updated + ' 题参考答案'; setTimeout(function(){ location.reload(); }, 700); }
+                else { st.textContent = '保存失败：' + (s.error || ''); st.style.color = '#dc2626'; }
+              });
+          }).catch(function(){ st.textContent = '网络错误'; st.style.color = '#dc2626'; });
+      };
+      fr.readAsDataURL(f);
+    });
   })();
   </script>`;
 

@@ -32,7 +32,7 @@
 | **AI 作业分析** | **上传学生作业照片，真实调用 DeepSeek 视觉模型识别手写作答、逐题批改、生成 AI 解析与班级学情** |
 | 班级学情分析 | 每题错误率、需讲解题目汇总（错误率 ≥ 50% 自动标记）、班级平均分 |
 | 学生批改详情 | 原卷图片 + 每题识别答案 / 正确答案 / 解题步骤 |
-| 布置作业 | 上传试卷/练习题照片 → AI 解析作业类型与题目、自动填表 → 老师检查后发布；支持「在线作答」与「图片作业（家长拍照上传）」两种方式；默认展示当天作业，可切换日期 / 全部历史 |
+| 布置作业 | 上传试卷/练习题照片 → AI 解析作业类型与题目、自动填表 → 老师检查后发布（**截止时间 / 学科 / 班级 / 作业类型 / 满分** 均必填）；支持「在线作答」与「图片作业（家长拍照上传）」；可**上传标准答案照片 → AI 识别回填每题参考答案/解析**（批改家长上传作业时的参考）；默认展示当天作业，可切换日期 / 全部历史 |
 | 任务中心 | 批改任务进度、完成 / 删除、跳转扫描 |
 | 作文智批 | AI 作文评分与个性化评语 |
 | 共享题库 / 单题组卷 | 题库浏览、筛选、试卷预览 |
@@ -204,6 +204,13 @@ EOF
 ② 老师检查、修改字段后点「发布作业」
    → POST /api/homework/create（mode=photo, paper_image, questions[]）
    → homework.type = 'photo'，题目 questions 入库
+
+②-bis 老师上传「标准答案」（教师用书答案 / 手写标准答案照片）
+   → POST /api/homework/ai-answers { dataUrl, questions? | homework_id? }
+   → DeepSeek 视觉模型识别：每题的 answer（标准答案）+ analysis（解析）
+   → 自动回填题目列表的「正确答案 / 解析」→ 发布时随 questions 入库
+   → 若在作业详情页补传：POST /api/homework/save-answers { homework_id, answers[], image_path }
+   → homework.answer_image 记录标准答案原图；家长拍照作业时 DeepSeek 按这些参考答案逐题批改（gradePhotoSubmission）
 
 ③ 家长端「我的作业」→ 该作业显示「拍照上传」按钮
    → 家长选择孩子作业照片 → POST /api/homework/photo-submit { homework_id, dataUrl }
@@ -400,6 +407,7 @@ smartviso/
 | POST | `/api/slider_captcha.php` | 滑块验证码校验 |
 | POST | `/api/homework/submit` | 家长为孩子提交作业（自动批改） |
 | POST | `/api/homework/ai-parse` | 试卷/练习题照片 → AI 解析作业草稿 |
+| POST | `/api/homework/ai-answers` | 标准答案照片 → AI 识别 → 回填每题参考答案 |
 | POST | `/api/homework/photo-submit` | 家长拍照提交「图片作业」→ AI 逐题批改 |
 | POST | `/api/homework/progress` | 作业完成进度（教师详情页轮询） |
 | POST | `/api/homework/create` | 教师创建作业 |
@@ -559,6 +567,8 @@ node test_parent_analysis.js  # 家长自主上传作业照片 → AI 分析 →
 node test_dashboard_features.js # 工作台日程 / AI 助手真实对话 / 模板 / 协作群 / 管理端 Banner
 node test_admin_crud_charts.js  # 管理员 CRUD / dashboard 图表 / 作业日期筛选 / 家长 AI 助手
 node test_sysadmin.js          # 系统管理员 system：学校/学校管理员/余额 CRUD + 权限边界
+node test_homework_publish.js  # 布置作业字段 / 发布 / 标准答案照片 AI 识别回填
+node test_inline_scripts.js    # 所有页面内联 <script> 语法检查（防止按钮脚本文本被转义破坏）
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由
 node test_admin_routes.js   # 管理员路由

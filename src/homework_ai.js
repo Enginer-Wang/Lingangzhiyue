@@ -147,4 +147,69 @@ function handleHomeworkProgress(req, res, body, user) {
   });
 }
 
-module.exports = { handleAiParse, handlePhotoSubmit, handleHomeworkProgress };
+// 教师上传「标准答案」照片 → AI 识别标准答案（可连同题目列表一起给 AI 做参考）
+async function handleAiAnswers(req, res, body, user) {
+  const db = getDB();
+  const dataUrl = body.dataUrl || body.image;
+  if (!dataUrl) { json(res, 200, { success: false, error: '缺少图片数据 dataUrl' }); return; }
+  let parsed = null;
+  try { parsed = aiScan.parseDataUrl(dataUrl); } catch { parsed = null; }
+  if (!parsed) { json(res, 200, { success: false, error: '图片格式不支持（需要 data:image/...;base64,...）' }); return; }
+
+  let questions = [];
+  if (body.homework_id) {
+    const hw = db.prepare('SELECT * FROM homework WHERE id = ?').get(Number(body.homework_id));
+    if (hw && (user.role !== 'teacher' || hw.teacher_id === user.id)) {
+      questions = db.prepare('SELECT idx, type, content, options FROM questions WHERE homework_id = ? ORDER BY idx').all(hw.id);
+    }
+  } else if (Array.isArray(body.questions)) {
+    questions = body.questions.map((q, i) => ({
+      idx: i + 1, type: q.type || '', content: q.content || '',
+      options: Array.isArray(q.options) ? q.options.join(' / ') : (q.options || ''),
+    }));
+  }
+
+  let out;
+  try {
+    out = await ds.parseAnswerSheet({ dataUrl, questions });
+  } catch (e) {
+    json(res, 200, { success: false, error: 'AI 识别失败: ' + e.message });
+    return;
+  }
+  let saved = null;
+  try { saved = aiScan.saveImage(dataUrl); } catch { saved = null; }
+  json(res, 200, {
+    success: true, answers: out.answers, summary: out.summary,
+    image_path: saved ? saved.url : null, model: out.model, ms: out.ms,
+  });
+}
+
+// 把 AI 识别的标准答案写入题目（作业批改时作为参考答案），并保存标准答案原图
+function handleSaveAnswers(req, res, body, user) {
+  const db = getDB();
+  const hwId = Number(body.homework_id) || 0;
+  const hw = db.prepare('SELECT * FROM homework WHERE id = ?').get(hwId);
+  if (!hw) { json(res, 200, { success: false, error: '作业不存在' }); return; }
+  if (user.role === 'teacher' && hw.teacher_id !== user.id) { json(res, 200, { success: false, error: '无权限' }); return; }
+
+  const answers = Array.isArray(body.answers) ? body.answers : [];
+  let updated = 0;
+  for (const a of answers) {
+    const no = Number(a.no);
+    if (!no) continue;
+    const q = db.prepare('SELECT * FROM questions WHERE homework_id = ? AND idx = ?').get(hwId, no);
+    if (!q) continue;
+    const ans = String(a.answer == null ? '' : a.answer).trim();
+    const an = String(a.analysis || '').trim();
+    db.prepare(`UPDATE questions SET answer = ?, analysis = CASE WHEN ? <> '' THEN ? ELSE analysis END,
+      solution = CASE WHEN ? <> '' THEN ? ELSE solution END WHERE id = ?`)
+      .run(ans || q.answer, an, an, an, an, q.id);
+    updated++;
+  }
+  if (body.image_path && String(body.image_path).startsWith('/images/')) {
+    db.prepare('UPDATE homework SET answer_image = ? WHERE id = ?').run(String(body.image_path), hwId);
+  }
+  json(res, 200, { success: true, updated });
+}
+
+module.exports = { handleAiParse, handlePhotoSubmit, handleHomeworkProgress, handleAiAnswers, handleSaveAnswers };

@@ -394,6 +394,8 @@ function createSchema() {
     if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
   };
   ensureCol('homework', 'paper_image', 'TEXT'); // 教师上传的试卷/练习题原图（图片作业）
+  ensureCol('homework', 'kind', 'TEXT'); // 作业类型（日常作业 / 口算练习 / 单元测试 ...）
+  ensureCol('homework', 'answer_image', 'TEXT'); // 教师上传的标准答案原图
   ensureCol('schools', 'balance', 'REAL DEFAULT 1000'); // 学校费用余额（系统管理员管理）
   ensureCol('schools', 'status', "TEXT DEFAULT 'active'"); // active / suspended
   ensureCol('schools', 'contact', 'TEXT'); // 联系人 / 联系方式
