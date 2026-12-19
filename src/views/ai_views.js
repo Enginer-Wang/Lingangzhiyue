@@ -76,11 +76,10 @@ function teacherAiCheck(user) {
       <td>${it.a == null ? '—' : Math.round(it.a)} 分</td>
       <td>${badge(stLabel, stColor)}</td>
       <td style="min-width:90px;font-size:0.8rem;color:var(--text-sub);">${esc(prog)}${s.status === 'running' ? '<div class="pbar" style="margin-top:4px;"><div class="pbar-fill" style="width:' + pct + '%"></div></div>' : ''}</td>
-      <td style="color:var(--text-mute);font-size:0.82rem;">${esc(String(s.model || 'deepseek-flash'))}</td>
       <td style="color:var(--text-mute);font-size:0.82rem;">${esc(fmtDate(s.created_at || '').slice(5))}</td>
       <td><a class="btn btn-ghost btn-sm" href="/teacher/ai-check/report?id=${s.id}"><i class="fas fa-chart-bar"></i>分析报告</a></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="8">${emptyState('还没有 AI 作业分析记录，上传一份作业照片试试吧')}</td></tr>`;
+  }).join('') : `<tr><td colspan="7">${emptyState('还没有 AI 作业分析记录，上传一份作业照片试试吧')}</td></tr>`;
 
   const legacyScans = db.prepare('SELECT * FROM scan_tasks WHERE teacher_id = ? ORDER BY id DESC LIMIT 10').all(user.id);
   const legacyRows = legacyScans.length ? legacyScans.map((t) => `<tr>
@@ -94,7 +93,7 @@ function teacherAiCheck(user) {
   <div class="page-head">
     <div>
       <div class="ph-title">AI 作业分析</div>
-      <div class="ph-desc">上传学生的手写作业照片（语文 / 数学 / 英语 / 物理 / 化学 / 生物 / 历史 / 地理 / 道法 / 科学 等所有学科），DeepSeek 视觉模型会按「学科 + 分析任务名称」自动识别、逐题批改并生成学情分析。</div>
+      <div class="ph-desc">上传学生的手写作业照片（语文 / 数学 / 英语 / 物理 / 化学 / 生物 / 历史 / 地理 / 道法 / 科学 等所有学科），AI 会按「学科 + 分析任务名称」自动识别、逐题批改并生成学情分析。</div>
     </div>
   </div>
 
@@ -106,7 +105,6 @@ function teacherAiCheck(user) {
       <div class="field"><label>分析任务名称<span style="color:#ef4444;">*</span></label><input type="text" id="aiTitle" placeholder="如：第三单元古诗默写 / Unit 3 单词默写 / 二年级口算小测"></div>
       <div class="field"><label>班级</label><select id="aiClass">${classOpts}</select></div>
       <div class="field"><label>学科</label><select id="aiSubject">${subjOpts}</select></div>
-      <div class="field"><label>当前模型</label><input type="text" value="${esc(cfg.model)}" readonly style="background:#f8fafc;"></div>
     </div>
 
     <div id="aiDrop" style="border:2px dashed #93c5fd;border-radius:16px;padding:26px;text-align:center;background:#f8fbff;cursor:pointer;transition:all .2s;">
@@ -131,7 +129,7 @@ function teacherAiCheck(user) {
   <div class="card" style="margin-top:16px;">
     <div class="card-title"><i class="fas fa-clock-rotate-left"></i>AI 分析记录</div>
     <div class="table-wrap"><table class="tbl">
-      <thead><tr><th>任务</th><th>份数</th><th>平均分</th><th>状态</th><th>进度</th><th>模型</th><th>日期</th><th></th></tr></thead>
+      <thead><tr><th>任务</th><th>份数</th><th>平均分</th><th>状态</th><th>进度</th><th>日期</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
   </div>
@@ -185,8 +183,32 @@ function teacherAiCheck(user) {
 
     function readAsDataUrl(file){ return new Promise(function(res, rej){ var fr = new FileReader(); fr.onload = function(){ res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(file); }); }
 
-    // 轮询分析进度（页面刷新后恢复显示 / 等待上一任务完成）
+    var uploadedIdx = [];   // 本地已上传文件在 files 中的下标（与队列顺序一致）
+    var pollTimer = null;
+
+    function updateRowsFromQueue(queue){
+      if (!queue || !queue.length) return;
+      queue.forEach(function(q, j){
+        var fi = uploadedIdx[j];
+        if (fi == null) return;
+        var rowEl = list.querySelector('.ai-row[data-i="'+fi+'"] .ai-st');
+        if (!rowEl) return;
+        if (q.status === 'done') {
+          rowEl.textContent = (q.student_name || '未识别') + ' · ' + Math.round(q.score || 0) + ' 分 · 对' + (q.correct_count || 0) + '错' + (q.wrong_count || 0);
+          rowEl.style.color = '#059669';
+        } else if (q.status === 'failed') {
+          rowEl.textContent = '失败：' + (q.error || '分析失败'); rowEl.style.color = '#dc2626';
+        } else if (q.status === 'processing') {
+          rowEl.textContent = 'AI 识别中…'; rowEl.style.color = '#2563eb';
+        } else {
+          rowEl.textContent = '等待分析…'; rowEl.style.color = '#64748b';
+        }
+      });
+    }
+
+    // 轮询后台分析进度（任务在服务端运行，切换页面不会中断）
     function pollProgress(scanId){
+      if (pollTimer) clearTimeout(pollTimer);
       fetch('/api/ai/scan/progress', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId }) })
         .then(function(r){ return AIUpload.readJsonResponse(r); }).then(function(d){
           if (!d.success) return;
@@ -197,19 +219,20 @@ function teacherAiCheck(user) {
           if (pt) pt.textContent = '分析进度：' + d.processed + ' / ' + d.total + ' 张（' + (d.percent || 0) + '%）';
           var status = document.getElementById('aiStatus');
           var btn = document.getElementById('aiStartBtn');
+          updateRowsFromQueue(d.queue);
           if (d.status === 'running' || d.status === 'pending') {
-            if (status) status.textContent = '上一个分析任务正在分析中（' + d.processed + ' / ' + d.total + ' 张），请等它分析完成…';
+            if (status) { status.style.color = '#2563eb'; status.textContent = '后台分析进行中（' + d.processed + ' / ' + d.total + ' 张）——可切换到其他页面，任务不会中断…'; }
             if (btn) btn.disabled = true;
-            setTimeout(function(){ pollProgress(scanId); }, 2000);
+            pollTimer = setTimeout(function(){ pollProgress(scanId); }, 2000);
           } else if (d.status === 'done') {
-            if (status) status.textContent = '分析完成，正在刷新…';
-            location.reload();
+            if (status) { status.style.color = '#059669'; status.textContent = '分析完成，正在刷新…'; }
+            pollTimer = setTimeout(function(){ location.reload(); }, 800);
           } else {
             if (status) status.textContent = '上一个分析任务已中断（' + d.processed + ' / ' + d.total + ' 张），可以重新开始分析';
             if (btn) btn.disabled = false;
             busy = false;
           }
-        }).catch(function(){ setTimeout(function(){ pollProgress(scanId); }, 3000); });
+        }).catch(function(){ pollTimer = setTimeout(function(){ pollProgress(scanId); }, 3000); });
     }
 
     if (window.__LIVE_SCAN) { busy = true; document.getElementById('aiStartBtn').disabled = true; pollProgress(window.__LIVE_SCAN.id); }
@@ -241,61 +264,51 @@ function teacherAiCheck(user) {
         scanId = cd.scan_id;
       } catch(e){ alert('创建任务失败：' + AIUpload.describeError(e)); btn.disabled = false; busy = false; status.textContent = ''; return; }
 
-      var okCount = 0, failCount = 0, totalScore = 0;
+      // 1) 逐张压缩 → 上传入队（上传完由服务端后台串行分析，切换页面不会中断）
+      uploadedIdx = [];
+      var uploadFail = 0;
       for (var i = 0; i < files.length; i++){
         var rowEl = list.querySelector('.ai-row[data-i="'+i+'"] .ai-st');
         var file = files[i];
-        if (rowEl){ rowEl.textContent = '压缩图片…'; rowEl.style.color = '#2563eb'; }
-        status.textContent = '正在处理第 ' + (i+1) + ' / ' + files.length + ' 张：' + file.name;
-        var dataUrl = '';
+        if (rowEl){ rowEl.textContent = '上传中…'; rowEl.style.color = '#2563eb'; }
+        status.textContent = '正在上传第 ' + (i+1) + ' / ' + files.length + ' 张：' + file.name;
         try {
-          // 客户端自压缩：最长边 1800px，体积 ≤ 900KB（解决 >1MB 图片无法解析）
           var comp = await AIUpload.compressToDataUrl(file, { maxDim: 2200, maxBytes: 950 * 1024 });
-          dataUrl = comp.dataUrl;
-          if (rowEl) rowEl.textContent = '已压缩 ' + fmtSize(comp.originalBytes) + ' → ' + fmtSize(comp.bytes) + '，AI 识别中…';
+          var ur = await fetch('/api/ai/scan/add-image', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId, dataUrl: comp.dataUrl, filename: file.name }) });
+          var ud = await AIUpload.readJsonResponse(ur);
+          if (!ud.success) throw new Error(ud.error || '上传失败');
+          uploadedIdx.push(i);
+          if (rowEl){ rowEl.textContent = '已上传，等待分析…'; rowEl.style.color = '#64748b'; }
         } catch (ce) {
-          failCount++;
-          if (rowEl){ rowEl.textContent = '失败：' + AIUpload.describeError(ce); rowEl.style.color = '#dc2626'; }
-          continue;
+          uploadFail++;
+          if (rowEl){ rowEl.textContent = '上传失败：' + AIUpload.describeError(ce); rowEl.style.color = '#dc2626'; }
         }
-
-        var d = null, lastErr = null;
-        for (var attempt = 0; attempt < 2 && !d; attempt++) {   // 失败自动重试一次
-          try {
-            var r = await fetch('/api/ai/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId, dataUrl: dataUrl, filename: file.name }) });
-            var dd = await AIUpload.readJsonResponse(r);
-            if (!dd.success) throw new Error(dd.error || '识别失败');
-            d = dd;
-          } catch (e) {
-            lastErr = e;
-            if (attempt === 0) {
-              if (rowEl){ rowEl.textContent = '分析失败：' + AIUpload.describeError(e) + '，1 秒后自动重试…'; rowEl.style.color = '#f59e0b'; }
-              await sleep(1000);
-            }
-          }
-        }
-        if (d) {
-          okCount++; totalScore += d.score;
-          if (rowEl) { rowEl.textContent = (d.student_name || '未识别') + ' · ' + d.score + ' 分 · 对' + d.correct_count + '错' + d.wrong_count; rowEl.style.color = '#059669'; }
-        } else {
-          failCount++;
-          if (rowEl) { rowEl.textContent = '失败（已重试 1 次）：' + AIUpload.describeError(lastErr); rowEl.style.color = '#dc2626'; }
-        }
-        var pct = Math.round(((i+1)/files.length)*100);
-        bar.style.width = pct + '%';
-        if (pt) pt.textContent = '分析进度：' + (i+1) + ' / ' + files.length + ' 张（' + pct + '%）';
+        var upct = Math.round(((i+1)/files.length)*100);
+        bar.style.width = upct + '%';
+        if (pt) pt.textContent = '上传进度：' + (i+1) + ' / ' + files.length + ' 张（' + upct + '%）';
       }
 
-      // 收尾：把任务标记为 done（含重试后仍失败的图片也计为已处理）
-      try { await fetch('/api/ai/scan/finish', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId }) }); } catch (e) {}
+      if (!uploadedIdx.length) {
+        status.style.color = '#dc2626';
+        status.textContent = '没有图片上传成功，无法开始分析：请检查网络后重试';
+        btn.disabled = false; busy = false;
+        return;
+      }
 
-      status.style.color = failCount ? '#b45309' : '#059669';
-      status.textContent = '完成：成功 ' + okCount + ' 张' + (failCount ? '，失败 ' + failCount + ' 张（每张已自动重试 1 次）' : '') + (okCount ? '，平均 ' + Math.round(totalScore/okCount) + ' 分' : '');
-      var link = document.createElement('div');
-      link.style.marginTop = '14px';
-      link.innerHTML = '<a class="btn btn-primary" href="/teacher/ai-check/report?id=' + scanId + '"><i class="fas fa-chart-bar"></i>查看分析报告</a>';
-      list.appendChild(link);
-      btn.disabled = false; busy = false;
+      // 2) 启动服务端后台任务（后台串行分析；可切换到其他页面，任务不会中断）
+      try {
+        var sr = await fetch('/api/ai/scan/start', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId }) });
+        var sd = await AIUpload.readJsonResponse(sr);
+        if (!sd.success) throw new Error(sd.error || '启动分析失败');
+      } catch (e2) {
+        status.style.color = '#dc2626';
+        status.textContent = '启动分析失败：' + AIUpload.describeError(e2);
+        btn.disabled = false; busy = false;
+        return;
+      }
+      status.style.color = '#2563eb';
+      status.textContent = '已开始后台分析，可切换到其他页面（任务不会中断）…';
+      pollProgress(scanId);
     });
   })();
   </script>`;
@@ -358,7 +371,7 @@ function teacherAiReport(user, id) {
   <div class="page-head">
     <div>
       <div class="ph-title">${esc(scan.title)} · AI 分析报告</div>
-      <div class="ph-desc">${esc(cls ? cls.name : '')} · ${esc(subj ? subj.name : '')} · ${esc(String(scan.created_at || '').slice(0, 16))} · 模型 ${esc(scan.model || 'deepseek-flash')}</div>
+      <div class="ph-desc">${esc(cls ? cls.name : '')} · ${esc(subj ? subj.name : '')} · ${esc(String(scan.created_at || '').slice(0, 16))}</div>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
       <a class="btn btn-outline" href="/teacher/ai-check"><i class="fas fa-arrow-left"></i>返回 AI 作业分析</a>
@@ -435,7 +448,7 @@ function teacherAiItem(user, id) {
   <div class="page-head">
     <div>
       <div class="ph-title">${esc(it.student_name)} · 原卷详情</div>
-      <div class="ph-desc">${esc(scan.title || '')} · ${esc(String(it.created_at || '').slice(0, 16))} · 模型 ${esc(it.model || 'deepseek-flash')}</div>
+      <div class="ph-desc">${esc(scan.title || '')} · ${esc(String(it.created_at || '').slice(0, 16))}</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-ghost" type="button" id="taiLayoutToggle"><i class="fas fa-table-columns"></i>切换为${autoStacked ? '左右' : '上下'}布局</button>

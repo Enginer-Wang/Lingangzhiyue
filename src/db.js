@@ -295,6 +295,19 @@ function createSchema() {
     is_correct INTEGER DEFAULT 0,
     analysis TEXT
   );
+  -- 教师 AI 作业分析后台队列：上传的图片逐张排队，由服务端后台任务串行分析（切换页面不会中断）
+  CREATE TABLE IF NOT EXISTS ai_scan_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    scan_id INTEGER NOT NULL,
+    teacher_id INTEGER NOT NULL,
+    filename TEXT,
+    image_path TEXT,
+    status TEXT DEFAULT 'pending',
+    error TEXT,
+    item_id INTEGER,
+    created_at TEXT,
+    updated_at TEXT
+  );
   -- 家长端自主作业分析（无需老师布置）：每次上传一份作业照片的分析记录
   CREATE TABLE IF NOT EXISTS parent_analyses (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

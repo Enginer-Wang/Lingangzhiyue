@@ -205,6 +205,16 @@ EOF
 
 新接口：`POST /api/ai/scan/finish`（教师收尾批量分析任务）。
 
+### 教师端 AI 分析后台队列（切换页面不中断）
+
+- 新表 `ai_scan_queue` + 新接口 `POST /api/ai/scan/add-image`（上传压缩后的图片入队）、`POST /api/ai/scan/start`（启动服务端后台任务）
+- 教师端上传流程改为：`scan/create` → 逐张 `add-image`（只入队，立即返回）→ `start` → 前端每 2s 轮询 `/api/ai/scan/progress`
+- **服务端后台串行分析**：`runScan()` 逐张处理队列（一次只分析一张），**切换页面 / 刷新都不会中断**；`progress` 额外返回 `queue[]`（filename/status/error/student_name/score…）用于回填每行状态
+- **不并行**：同一老师同时只允许一个进行中的任务，运行中再 `scan/create` 返回 `busy`；队列本身串行处理，避免并发产生大量 AI 费用
+- 失败自动重试 1 次（服务端）；失败的队列行标记 failed 并显示原因
+- 页面文案简化：不再显示「已压缩 xxMB → xxKB」，只显示「AI 识别中…」；教师端 AI 分析页不显示「当前模型 / 模型」列（模型仅由系统管理员在 AI API 设置中配置）
+- 应用中心 `/teacher/workbench` 图标 UI 统一为系统蓝白风格（`.app-card` / `.app-icon`，hover 上浮 + 图标反色）
+
 > 以前 AI 批改 prompt 写死为「小学数学口算」，英语/语文图片会被模型拒绝（返回 0 题）。现在按学科 + 任务名称生成通用批改 prompt（`buildGradePrompt`），任何学科都能逐题批改。
 
 页面：
@@ -608,6 +618,7 @@ node test_ai_any_subject.js    # AI 分析全学科（语文古诗/英语单词�
 node test_ai_rich_analysis.js  # 公式/解题步骤/图形辅助线 SVG + KaTeX + 家长端左右视图与手机自适应
 node test_ai_layout_progress.js # max_tokens 1M 降级 / 教师报告进度条 / 长解析自适应上下布局 / 家长上传 UI
 node test_ai_robust.js         # AI hooks / 字迹不清判错 / 24h 滑动会话 + 30天自动登录 / 413 JSON
+node test_ai_background.js     # 教师端后台队列（切换页面不中断）/ 串行 / 无模型字段 / 应用中心 UI
 node test_ai_progress.js       # 多图分析进度 x/N、busy 锁、中断恢复
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由

@@ -188,19 +188,19 @@ function parentAnalysis(user) {
       if (!f) { statusEl.textContent = '请先选择作业照片'; statusEl.style.color = '#dc2626'; return; }
       busy = true; btn.disabled = true;
       var t0 = Date.now();
-      statusEl.textContent = '正在压缩并上传作业照片…'; statusEl.style.color = '#2563eb';
+      statusEl.textContent = 'AI 识别中…'; statusEl.style.color = '#2563eb';
       prog.style.display = 'block'; bar.style.width = '8%';
-      pt.textContent = '正在压缩照片…';
+      pt.textContent = 'AI 识别中…';
       timer = setInterval(function(){
         var s = Math.round((Date.now() - t0) / 1000);
         bar.style.width = Math.min(90, 8 + Math.round(s * 2.2)) + '%';
-        pt.textContent = 'AI 正在分析（已用 ' + s + ' 秒，通常需要 5～60 秒，请勿关闭页面）…';
+        pt.textContent = 'AI 识别中…（已用 ' + s + ' 秒）';
       }, 900);
 
       try {
         // 客户端自压缩（最长边 1800px / ≤900KB）—— 解决 >1MB 图片无法解析
         var comp = await AIUpload.compressToDataUrl(f, { maxDim: 2200, maxBytes: 950 * 1024 });
-        pt.textContent = '照片已压缩：' + Math.round(comp.originalBytes / 1024) + 'KB → ' + Math.round(comp.bytes / 1024) + 'KB，AI 正在分析…';
+        pt.textContent = 'AI 识别中…';
         var payload = JSON.stringify({
           dataUrl: comp.dataUrl,
           title: document.getElementById('paTitle').value.trim(),
@@ -275,7 +275,7 @@ function parentAnalysisDetail(user, id) {
   <div class="page-head">
     <div>
       <div class="ph-title">${esc(rec.title || '作业分析')}</div>
-      <div class="ph-desc">${esc(rec.student_name || '')}${rec.subject ? ' · ' + esc(rec.subject) : ''} · ${esc(String(rec.created_at || '').slice(0, 16))} · 模型 ${esc(rec.model || 'deepseek-flash')}</div>
+      <div class="ph-desc">${esc(rec.student_name || '')}${rec.subject ? ' · ' + esc(rec.subject) : ''} · ${esc(String(rec.created_at || '').slice(0, 16))}</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-ghost" type="button" id="paLayoutToggle"><i class="fas fa-table-columns"></i>切换为${autoStacked ? '左右' : '上下'}布局</button>

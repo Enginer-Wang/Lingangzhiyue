@@ -430,6 +430,18 @@ async function handleApi(req, res, pathname, url) {
       aiScan.handleScanFinish(req, res, await parseJsonBody(req), user);
       return;
     }
+    case '/api/ai/scan/add-image': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      aiScan.handleScanAddImage(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/ai/scan/start': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      aiScan.handleScanStart(req, res, await parseJsonBody(req), user);
+      return;
+    }
     case '/api/ai/scan/delete': {
       const user = getUser(req);
       if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }

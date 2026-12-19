@@ -382,11 +382,10 @@ function studentHomework(user, dateSel) {
         var hwId = inp.getAttribute('data-hw');
         var holder = inp.closest('.hw-item');
         var statusEl = holder ? holder.querySelector('.hw-photo-status') : null;
-        if (statusEl) { statusEl.textContent = '正在上传并 AI 批改，请稍候…'; statusEl.style.color = '#2563eb'; }
+        if (statusEl) { statusEl.textContent = 'AI 识别中…'; statusEl.style.color = '#2563eb'; }
         (async function () {
           try {
             var comp = await AIUpload.compressToDataUrl(f, { maxDim: 2200, maxBytes: 950 * 1024 });
-            if (statusEl) statusEl.textContent = '照片已压缩 ' + Math.round(comp.originalBytes / 1024) + 'KB → ' + Math.round(comp.bytes / 1024) + 'KB，正在 AI 批改…';
             var resp = await fetch('/api/homework/photo-submit', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ homework_id: parseInt(hwId, 10), dataUrl: comp.dataUrl })

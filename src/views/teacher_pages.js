@@ -18,7 +18,7 @@ function workbench(user) {
   const apps = [
     ['/teacher/homework', 'fa-clipboard-list', '#4f7cf7', '布置作业', '创建在线作业，支持多题型与文档导入'],
     ['/teacher/tasks', 'fa-list-check', '#2fa978', '任务中心', '管理批改任务与扫描作业'],
-    ['/teacher/ai-check', 'fa-file-import', '#f08a3c', 'AI 作业分析', '上传作业照片，DeepSeek 视觉模型真实识别批改'],
+    ['/teacher/ai-check', 'fa-file-import', '#f08a3c', 'AI 作业分析', '上传作业照片，AI 真实识别批改'],
     ['/teacher/essay', 'fa-pen-nib', '#8b5cf6', '作文智批', 'AI 作文评分与评语生成'],
     ['/teacher/reading', 'fa-book-open', '#06b6d4', 'AI晨读', '单词跟读，提升听说能力'],
     ['/game/random_picker', 'fa-shuffle', '#ec4899', '随机抽选器', '课堂随机点名与抽选'],
@@ -26,14 +26,29 @@ function workbench(user) {
     ['/teacher/video_courses', 'fa-video', '#f59e0b', '视频课程', '精选名师课程'],
   ];
   const grid = apps.map(([href, icon, color, name, desc]) => `
-    <a class="card" href="${href}" style="display:block;text-decoration:none;color:inherit;transition:transform .2s, box-shadow .2s;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform=''">
-      <div style="display:flex;align-items:center;gap:14px;">
-        <div style="width:48px;height:48px;border-radius:14px;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0;"><i class="fas ${icon}"></i></div>
-        <div><div style="font-weight:700;font-size:0.95rem;">${esc(name)}</div><div style="color:var(--text-sub);font-size:0.8rem;margin-top:3px;">${esc(desc)}</div></div>
-      </div>
+    <a class="app-card" href="${href}">
+      <span class="app-icon"><i class="fas ${icon}"></i></span>
+      <span class="app-main">
+        <span class="app-name">${esc(name)}</span>
+        <span class="app-desc">${esc(desc)}</span>
+      </span>
+      <i class="fas fa-chevron-right app-go"></i>
     </a>`).join('');
-  const body = pageHead('应用中心', '临港慧批 教师端全部应用。') + `<div class="grid-3">${grid}</div>`;
-  return pageShell({ user, role: 'teacher', title: '应用中心', active: 'workbench', body });
+  const extraCss = `<style>
+  .app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;}
+  .app-card{display:flex;align-items:center;gap:14px;padding:18px 20px;background:#fff;border:1px solid var(--border-subtle,#eef2f7);border-radius:16px;text-decoration:none;color:inherit;box-shadow:0 14px 30px -26px rgba(30,58,138,.55);transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s,border-color .22s;}
+  .app-card:hover{transform:translateY(-3px);border-color:#c7d2fe;box-shadow:0 18px 36px -20px rgba(37,99,235,.45);}
+  .app-icon{width:48px;height:48px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:1.15rem;color:#2563eb;background:linear-gradient(135deg,#e8f0ff,#dbeafe);border:1px solid rgba(37,99,235,.12);transition:background .2s,color .2s;}
+  .app-card:hover .app-icon{background:linear-gradient(135deg,#2563eb,#3b82f6);color:#fff;}
+  .app-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+  .app-name{font-weight:700;font-size:.95rem;color:#1e293b;}
+  .app-desc{font-size:.78rem;color:var(--text-mute);line-height:1.5;}
+  .app-go{font-size:.72rem;color:#cbd5e1;transition:transform .2s,color .2s;}
+  .app-card:hover .app-go{color:#2563eb;transform:translateX(3px);}
+  @media(max-width:640px){.app-grid{grid-template-columns:1fr;}}
+  </style>`;
+  const body = pageHead('应用中心', '临港慧批 教师端全部应用。') + `<div class="app-grid">${grid}</div>`;
+  return pageShell({ user, role: 'teacher', title: '应用中心', active: 'workbench', body, extraCss });
 }
 
 // ---------- 学情概览 ----------
