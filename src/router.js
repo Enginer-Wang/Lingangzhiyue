@@ -40,6 +40,10 @@ const MIME = {
 async function handle(req, res, pathname, url) {
   const method = req.method;
 
+  // 登录持久化：每次请求滑动续期（24h 无操作 / 勾选 30 天自动登录 → 30 天），并把新的 Cookie 过期时间回写给浏览器
+  getUser(req);
+  if (req._svCookie) res.setHeader('Set-Cookie', req._svCookie);
+
   // ---------- API ----------
   if (pathname.startsWith('/api/')) {
     await handleApi(req, res, pathname, url);
@@ -418,6 +422,12 @@ async function handleApi(req, res, pathname, url) {
       const user = getUser(req);
       if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
       aiScan.handleScanProgress(req, res, await parseJsonBody(req), user);
+      return;
+    }
+    case '/api/ai/scan/finish': {
+      const user = getUser(req);
+      if (!user || user.role !== 'teacher') { json(res, 401, { success: false, error: '请先登录教师账号' }); return; }
+      aiScan.handleScanFinish(req, res, await parseJsonBody(req), user);
       return;
     }
     case '/api/ai/scan/delete': {

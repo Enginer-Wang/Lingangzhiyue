@@ -191,6 +191,20 @@ EOF
 - **教师端进度条**：上传页有「分析进度 x/N 张 %」；**报告页**新增「分析进度」卡片（进度条 + x/N 张 + 状态徽章），分析中每 2 秒自动刷新并在完成时刷新页面
 - **家长端上传照片 UI**：与布置作业的上传卡片统一 —— 虚线圆角卡片、图标、点击 / 拖拽选图、选图后显示文件名 + 大小 + 缩略预览（`pa-upload` / `pa-upload.has-file`）
 
+### 稳定性 / 输入健壮性修复
+
+- **AI 输出 hook（`src/ai_hooks.js`）**：所有模型输出先经 `applyHooks(kind, obj)` 强制规范化（`grade` / `free` / `photoGrade` / `parse` / `answers`）→ 保证 problems 一定是数组、is_correct 一定是布尔、steps 一定是数组、diagram 经 sanitizeSvg → 永不为「系统无法分析的格式」。`normalizeResult / normalizeFreeProblems / normalizeParsed / normalizeAnswers` 均委托 hooks。
+- **图片自压缩（`public/assets/js/ai-upload.js` → `AIUpload.compressToDataUrl(file, opts)`）**：canvas 等比缩放（最长边 2200px）+ JPEG 质量循环下降，直到 ≤ 950KB。已接入：教师 AI 作业分析、家长作业分析、家长图片作业提交（`student.js`）、教师 AI 解析试卷 / 上传标准答案（3 处）。文件行会显示「已压缩 4.5MB → 520KB」。
+- **批量图片列表：每行右侧「删除」按钮**（`ai-del`）→ 可单独删除某张图片（分析中禁止删除）。
+- **单张失败自动重试 1 次**：教师 / 家长 AI 分析循环里 catch 后等 1s 再发一次同一张；仍失败显示友好原因。`/api/ai/analyze` 改为「成功才计 processed_count」，失败不推进进度（服务端任务 `sweepStale` 超时从 8s→15s，兼容重试/压缩耗时）；一轮结束后客户端调用 `POST /api/ai/scan/finish` 把任务收尾为 done。
+- **失败原因提示**：服务端 `describeAiError()` 区分 超时 / 401·403 鉴权 / 402 余额 / 429 限流 / 400 参数 / 网关 HTML / 5xx / 网络 / JSON 格式异常，返回 `code+message`；前端 `AIUpload.describeError()` 进一步翻译 HTTP 状态与网络错误；`AIUpload.readJsonResponse()` 安全解析响应，HTML 错误页不再抛出 `Unexpected token '<'`。
+- **超大请求 → JSON 413**：`readBody` 超 30MB 不再 `req.destroy()`（会导致 ECONNRESET），而是读完 body 后抛 `PAYLOAD_TOO_LARGE`；`server.js` 对 `/api/*` 的任何异常统一返回 JSON（`{success:false,code,error}`）。
+- **字迹潦草 / 无法辨认 → 一律判错**：prompt 明确要求 `student_answer="无法辨认（字迹不清）"`、`is_correct=false`、analysis 写明原因；hook 再兜底（student_answer 为空 / 含「无法辨认/看不清/字迹潦草…」→ 强制 `is_correct=false` 并补 analysis 说明）。
+- **登录持久化 + 过期机制**：`sessions` 新增 `remember` / `last_used_at` 列；每次请求 `getUser()` 滑动续期并回写 `Set-Cookie` 的 Max-Age —— 默认 **24 小时无任何操作** 才过期；勾选「30天内自动登录」→ **30 天无操作** 才过期；`/logout` 立即删除会话并清 Cookie。
+- **登录页「30天内自动登录」真实可用**：勾选后 `remember=1` → 会话 TTL 30 天 + Cookie Max-Age=2592000 + 每次请求续期；默认登录 Cookie Max-Age=86400。
+
+新接口：`POST /api/ai/scan/finish`（教师收尾批量分析任务）。
+
 > 以前 AI 批改 prompt 写死为「小学数学口算」，英语/语文图片会被模型拒绝（返回 0 题）。现在按学科 + 任务名称生成通用批改 prompt（`buildGradePrompt`），任何学科都能逐题批改。
 
 页面：
@@ -593,6 +607,7 @@ node test_inline_scripts.js    # 所有页面内联 <script> 语法检查（防�
 node test_ai_any_subject.js    # AI 分析全学科（语文古诗/英语单词）+ 进度 + 防重复点击 + 家长端
 node test_ai_rich_analysis.js  # 公式/解题步骤/图形辅助线 SVG + KaTeX + 家长端左右视图与手机自适应
 node test_ai_layout_progress.js # max_tokens 1M 降级 / 教师报告进度条 / 长解析自适应上下布局 / 家长上传 UI
+node test_ai_robust.js         # AI hooks / 字迹不清判错 / 24h 滑动会话 + 30天自动登录 / 413 JSON
 node test_ai_progress.js       # 多图分析进度 x/N、busy 锁、中断恢复
 node test_scan.js           # 扫描批改链路
 node test_teacher_routes.js # 教师端路由

@@ -354,6 +354,7 @@ function pageShell({ user, role, title, subtitle, active, body, extraCss = '', e
   <script src="/assets/libs/jquery-3.6.0.min.js"></script>
   <script src="/assets/libs/bootstrap.bundle.min.js"></script>
   <script src="/assets/js/app.js?v=3"></script>
+  <script src="/assets/js/ai-upload.js?v=1"></script>
   ${extraJs}
 </body>
 </html>`;

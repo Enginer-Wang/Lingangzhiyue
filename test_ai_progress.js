@@ -45,9 +45,9 @@ const ck = (n, ok, x = '') => { console.log((ok ? '  ok  ' : ' FAIL ') + n + (x 
   console.log('\n=== 中断恢复 ===');
   const cr2 = await post(c, '/api/ai/scan/create', { title: '中断测试', subject_id: 1, total_files: 2 });
   ck('创建中断测试任务', cr2.success === true, JSON.stringify(cr2));
-  await sleep(9500);
+  await sleep(16500);
   const pr2 = await post(c, '/api/ai/scan/progress', { scan_id: cr2.scan_id });
-  ck('无活动 9.5 秒后 → interrupted', pr2.status === 'interrupted', JSON.stringify(pr2));
+  ck('无活动 16.5 秒后 → interrupted', pr2.status === 'interrupted', JSON.stringify(pr2));
   const cr3 = await post(c, '/api/ai/scan/create', { title: '重新开始', subject_id: 1, total_files: 1 });
   ck('中断后可创建新任务', cr3.success === true, JSON.stringify(cr3));
   // 清理

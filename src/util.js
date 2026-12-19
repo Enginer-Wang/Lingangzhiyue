@@ -39,15 +39,24 @@ function parseCookies(req) {
 }
 
 function readBody(req) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
+    let tooLarge = false;
     req.on('data', (c) => {
       size += c.length;
-      if (size > 30 * 1024 * 1024) { req.destroy(); return resolve(null); }
-      chunks.push(c);
+      if (size > 30 * 1024 * 1024) { tooLarge = true; chunks.length = 0; return; }
+      if (!tooLarge) chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('end', () => {
+      if (tooLarge) {
+        const e = new Error('请求内容过大（超过 30MB）。请压缩图片后再上传（系统会自动压缩，如仍失败请换一张更小的照片）');
+        e.code = 'PAYLOAD_TOO_LARGE'; e.status = 413;
+        reject(e);
+        return;
+      }
+      resolve(Buffer.concat(chunks));
+    });
     req.on('error', () => resolve(null));
   });
 }

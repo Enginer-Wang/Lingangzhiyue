@@ -356,7 +356,7 @@ function teacherHomework(user, dateSel) {
     if (aiFile.parentNode) aiFile.parentNode.classList.add('has-file');
     var st = document.getElementById('hwAiStatus');
     st.textContent = 'AI 识别中… 正在解析试卷，请稍候'; st.style.color = '#2563eb';
-    var fr = new FileReader();
+    var fr = { onload: null, result: null, readAsDataURL: function(){ var self = this; AIUpload.compressToDataUrl(f, {maxDim:2200,maxBytes:950*1024}).then(function(c){ self.result = c.dataUrl; if (self.onload) self.onload(); }).catch(function(e){ try { st.textContent = '图片处理失败：' + AIUpload.describeError(e); st.style.color = '#dc2626'; } catch(_) {} }); } };
     fr.onload = function(){
       fetch('/api/homework/ai-parse', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: fr.result }) })
       .then(function(r){ return r.json(); }).then(function(d){
@@ -395,7 +395,7 @@ function teacherHomework(user, dateSel) {
       var c = r.querySelector('.q-content').value.trim();
       if (c) qs.push({ type: r.querySelector('.q-type').value, content: c, options: r.querySelector('.q-options') ? r.querySelector('.q-options').value.trim() : '' });
     });
-    var fr = new FileReader();
+    var fr = { onload: null, result: null, readAsDataURL: function(){ var self = this; AIUpload.compressToDataUrl(f, {maxDim:2200,maxBytes:950*1024}).then(function(c){ self.result = c.dataUrl; if (self.onload) self.onload(); }).catch(function(e){ try { st.textContent = '图片处理失败：' + AIUpload.describeError(e); st.style.color = '#dc2626'; } catch(_) {} }); } };
     fr.onload = function(){
       fetch('/api/homework/ai-answers', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: fr.result, questions: qs }) })
       .then(function(r){ return r.json(); }).then(function(d){
@@ -996,7 +996,7 @@ function teacherHomeworkDetail(user, id) {
     if (ansRe) ansRe.addEventListener('change', function(){
       var f = ansRe.files && ansRe.files[0]; if (!f) return;
       var st = document.getElementById('hwAnsReStatus'); st.textContent = 'AI 识别标准答案中…'; st.style.color = '#2563eb';
-      var fr = new FileReader();
+      var fr = { onload: null, result: null, readAsDataURL: function(){ var self = this; AIUpload.compressToDataUrl(f, {maxDim:2200,maxBytes:950*1024}).then(function(c){ self.result = c.dataUrl; if (self.onload) self.onload(); }).catch(function(e){ try { st.textContent = '图片处理失败：' + AIUpload.describeError(e); st.style.color = '#dc2626'; } catch(_) {} }); } };
       fr.onload = function(){
         fetch('/api/homework/ai-answers', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: fr.result, homework_id: ${hw.id} }) })
           .then(function(r){ return r.json(); }).then(function(d){

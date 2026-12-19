@@ -3,6 +3,7 @@
 // 配置优先级：环境变量 > data/ai-config.json（本地、不入库）
 const fs = require('node:fs');
 const path = require('node:path');
+const hooks = require('./ai_hooks');
 
 const DEFAULT_BASE = 'https://api.deepseek.com';
 const DEFAULT_MODEL = 'deepseek-flash';
@@ -51,11 +52,28 @@ async function chatCompletion(messages, opts = {}) {
       });
       const text = await r.text();
       if (!r.ok) {
-        const err = new Error('DeepSeek API ' + r.status + ': ' + text.slice(0, 400));
+        let apiMsg = text.slice(0, 300).replace(/\s+/g, ' ').trim();
+        try { const j = JSON.parse(text); if (j && j.error) apiMsg = String(j.error.message || j.error); } catch { /* HTML 错误页 */ }
+        const err = new Error('DeepSeek API ' + r.status + ': ' + apiMsg);
         err.status = r.status;
         throw err;
       }
-      const data = JSON.parse(text);
+      let data = null;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        // 网关 / 代理有时会返回 HTML 错误页（不是 JSON）——不要直接把 "Unexpected token '<'" 丢给用户
+        const err = new Error('AI 服务返回了非 JSON 响应（HTTP ' + r.status + '，可能是网关异常）');
+        err.status = r.status;
+        err.html = /^\s*</.test(text);
+        err.retriable = true;
+        throw err;
+      }
+      if (!data || (!Array.isArray(data.choices) && !data.error)) {
+        const err = new Error('AI 服务返回的数据格式异常');
+        err.status = r.status; err.retriable = true;
+        throw err;
+      }
       const msg = data.choices && data.choices[0] && data.choices[0].message;
       return {
         content: (msg && msg.content) || '',
@@ -72,7 +90,8 @@ async function chatCompletion(messages, opts = {}) {
         const cap = mm ? Number(mm[1]) : 0;
         if (cap > 0 && maxTokens > cap && attempt < maxRetries) { maxTokens = cap; continue; }
       }
-      const retriable = (e.name === 'TypeError' && /fetch failed/i.test(e.message || ''))
+      const retriable = e.retriable === true
+        || (e.name === 'TypeError' && /fetch failed/i.test(e.message || ''))
         || (e.status && (e.status >= 500 || e.status === 429));
       if (attempt < maxRetries && retriable) {
         await new Promise((res) => setTimeout(res, 1200 * (attempt + 1)));
@@ -108,28 +127,8 @@ function normBool(v) {
 }
 
 function normalizeResult(obj) {
-  const out = { student_name: '', problems: [], summary: '', knowledge_points: [] };
-  if (!obj || typeof obj !== 'object') return out;
-  out.student_name = String(obj.student_name || obj.name || '').trim();
-  out.summary = String(obj.summary || obj.overall || '').trim();
-  if (Array.isArray(obj.knowledge_points)) out.knowledge_points = obj.knowledge_points.map(String).slice(0, 8);
-  const arr = Array.isArray(obj.problems) ? obj.problems : (Array.isArray(obj.questions) ? obj.questions : []);
-  arr.forEach((p, i) => {
-    if (!p || typeof p !== 'object') return;
-    const sa = p.student_answer != null ? p.student_answer : (p.answer != null ? p.answer : '');
-    out.problems.push({
-      no: Number(p.no || p.index || i + 1) || i + 1,
-      question_type: String(p.question_type || p.type || '').trim(),
-      expression: String(p.expression || p.question || p.content || p.stem || '').trim(),
-      student_answer: String(sa == null ? '' : sa).trim(),
-      correct_answer: String(p.correct_answer || p.right_answer || p.answer_correct || '').trim(),
-      is_correct: normBool(p.is_correct != null ? p.is_correct : p.correct),
-      analysis: String(p.analysis || p.explanation || p.solution || '').trim(),
-      steps: Array.isArray(p.steps) ? p.steps.map(String).slice(0, 15) : (typeof p.steps === 'string' && p.steps.trim() ? [p.steps.trim()] : []),
-      diagram: String(p.diagram_svg || p.diagram || p.svg || '').trim(),
-    });
-  });
-  return out;
+  // AI 输出 hook：强制规范化成系统可分析的标准结构（缺字段补默认值、字迹不清一律判错…）
+  return hooks.hookGrade(obj);
 }
 
 // 各学科的批改要点（不局限于数学口算；任何学科都要能批改）
@@ -181,7 +180,7 @@ ${tip ? '学科批改要点：' + tip : ''}
 2. student_answer 按原样抄录学生的作答（如 "6……3"、"疑是地上霜"、"hospitel"）。
 3. correct_answer 是正确答案。
 4. is_correct 表示学生答案是否正确（true / false）。
-5. 若某题字迹无法辨认，student_answer 填 "无法辨认"，is_correct 填 false。
+5. 若某题字迹潦草 / 无法辨认：student_answer 必须填 "无法辨认（字迹不清）"，is_correct 必须填 false，并在 analysis 中写明「字迹过潦草无法辨认，按错误处理」。绝不能因为看不清就判对或跳过该题。
 6. 只批改学生实际写了作答的题目，空白题不要列。
 7. 这是任何学科的作业都要认真批改：语文、英语、物理、化学、生物、历史、地理、道法、科学等都要逐题给出结果，不要因为不是数学口算就拒绝批改。
 8. 不论题型（选择 / 填空 / 判断 / 计算 / 解答 / 证明 / 阅读理解 / 作文 / 实验 / 材料分析 / 识图题）与难度（基础题 / 提高题 / 压轴题），都要逐题分析并给出答案与解析；难题给出完整解题步骤。
@@ -250,33 +249,8 @@ const PARSE_PROMPT = `你是一位资深教研员，正在把一张「试卷 / �
 7. 只输出 JSON。`;
 
 function normalizeParsed(obj) {
-  const out = { title: '', subject: '', grade: '', homework_type: '', total_score: 100, questions: [], summary: '' };
-  if (!obj || typeof obj !== 'object') return out;
-  out.title = String(obj.title || '').trim();
-  out.subject = String(obj.subject || '').trim();
-  out.grade = String(obj.grade || '').trim();
-  out.homework_type = String(obj.homework_type || obj.type_name || '').trim();
-  out.summary = String(obj.summary || '').trim();
-  out.total_score = Number(obj.total_score) || 100;
-  const arr = Array.isArray(obj.questions) ? obj.questions : (Array.isArray(obj.problems) ? obj.problems : []);
-  out.questions = arr.map((q, i) => {
-    if (!q || typeof q !== 'object') return null;
-    const rawType = String(q.type || '').toLowerCase();
-    const type = ['choice', 'judge', 'fill', 'short'].includes(rawType) ? rawType : 'fill';
-    let options = q.options;
-    if (typeof options === 'string') options = [options];
-    if (!Array.isArray(options)) options = [];
-    return {
-      no: Number(q.no || q.index || i + 1) || i + 1,
-      type,
-      content: String(q.content || q.question || '').trim(),
-      options: options.map(String).map((s) => s.trim()).filter(Boolean),
-      answer: String(q.answer != null ? q.answer : (q.correct_answer || '')).trim(),
-      score: Number(q.score) || 0,
-      analysis: String(q.analysis || q.solution || q.explanation || '').trim(),
-    };
-  }).filter((q) => q && q.content);
-  return out;
+  // AI 输出 hook：试卷 → 结构化作业题目
+  return hooks.hookParsed(obj);
 }
 
 // 试卷/练习题照片 → 结构化作业题目
@@ -314,8 +288,9 @@ const PHOTO_GRADE_HEAD = `下面是一份作业的题目列表（含正确答案
 2. student_answer 照抄学生写在等号后 / 答题处的答案。
 3. is_correct 按数学等价判断（"6……3" 与 "6余3" 都算对）。
 4. 学生未作答的题：student_answer 填空字符串，is_correct=false。
-5. analysis 一句话点评。
-6. 只输出 JSON。
+5. 字迹潦草 / 无法辨认时：student_answer 必须填 "无法辨认（字迹不清）"，is_correct 必须为 false，并在 analysis 写明「字迹过潦草无法辨认，按错误处理」；绝不能因为看不清就判对。
+6. analysis 一句话点评。
+7. 只输出 JSON。
 题目列表：`;
 
 function questionLine(q, i) {
@@ -335,13 +310,8 @@ async function gradePhotoSubmission({ dataUrl, questions, timeoutMs }) {
   const r = await chatCompletion(messages, { max_tokens: 1000000, json: true, timeoutMs: timeoutMs || 180000 });
   const parsed = extractJson(r.content);
   if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
-  const answers = (Array.isArray(parsed.answers) ? parsed.answers : []).map((a, i) => ({
-    no: Number(a.no || i + 1) || i + 1,
-    student_answer: String(a.student_answer != null ? a.student_answer : '').trim(),
-    is_correct: normBool(a.is_correct != null ? a.is_correct : a.correct),
-    analysis: String(a.analysis || '').trim(),
-  }));
-  return { student_name: String(parsed.student_name || '').trim(), answers, summary: String(parsed.summary || '').trim(), model: r.model, ms: Date.now() - t0 };
+  const g = hooks.hookPhotoGrade(parsed);
+  return { student_name: g.student_name, answers: g.answers, summary: g.summary, model: r.model, ms: Date.now() - t0 };
 }
 
 function maskKey(k) {
@@ -424,7 +394,7 @@ const FREE_ANALYZE_PROMPT = `你是一位有耐心、经验丰富的中小学老
 1. content 写完整题干（不含学生手写答案）；student_answer 是学生写的答案，按原样抄录。
 2. correct_answer 是正确答案；is_correct 表示学生作答是否正确（true / false）。
 3. 学生没有作答的题：student_answer 填空字符串，is_correct 填 false。
-4. 字迹无法辨认：student_answer 填 "无法辨认"，is_correct 填 false。
+4. 字迹潦草 / 无法辨认时：student_answer 必须填 "无法辨认（字迹不清）"，is_correct 必须填 false，并在 analysis 中写明「字迹过潦草无法辨认，按错误处理」。绝不能因为看不清就判对或跳过该题。
 5. 只批改学生实际写了作答的题目，空白题不用列出。
 6. 这是任何学科的作业都要认真批改：语文、英语、物理、化学、生物、历史、地理、道法、科学等都要逐题给出结果，不要因为不是数学口算就拒绝批改。
 7. 不论题型（选择 / 填空 / 判断 / 计算 / 解答 / 证明 / 阅读理解 / 作文 / 实验 / 材料分析 / 识图题）与难度（基础题 / 提高题 / 压轴题），都要逐题分析并给出答案与解析；难题给出完整解题步骤。
@@ -433,22 +403,7 @@ const FREE_ANALYZE_PROMPT = `你是一位有耐心、经验丰富的中小学老
 10. 必须输出合法 JSON。`;
 
 function normalizeFreeProblems(arr) {
-  const out = [];
-  (Array.isArray(arr) ? arr : []).forEach((p, i) => {
-    if (!p || typeof p !== 'object') return;
-    out.push({
-      no: Number(p.no || p.index || i + 1) || i + 1,
-      question_type: String(p.question_type || p.type || '').trim(),
-      content: String(p.content || p.expression || p.question || p.stem || '').trim(),
-      student_answer: String(p.student_answer != null ? p.student_answer : (p.answer != null ? p.answer : '')).trim(),
-      correct_answer: String(p.correct_answer || p.right_answer || '').trim(),
-      is_correct: normBool(p.is_correct != null ? p.is_correct : p.correct),
-      analysis: String(p.analysis || p.explanation || p.solution || '').trim(),
-      steps: Array.isArray(p.steps) ? p.steps.map(String).slice(0, 15) : (typeof p.steps === 'string' && p.steps.trim() ? [p.steps.trim()] : []),
-      diagram: String(p.diagram_svg || p.diagram || p.svg || '').trim(),
-    });
-  });
-  return out;
+  return hooks.hookFree({ problems: arr }).problems;
 }
 
 async function analyzeFreeformHomework({ dataUrl, subject, title, hint, timeoutMs }) {
@@ -473,15 +428,10 @@ async function analyzeFreeformHomework({ dataUrl, subject, title, hint, timeoutM
     parsed = extractJson(fix.content);
     if (!parsed) throw new Error('AI 返回内容不是合法 JSON');
   }
-  const problems = normalizeFreeProblems(parsed.problems || parsed.questions || []);
+  const g = hooks.hookFree(parsed);
   return {
-    student_name: String(parsed.student_name || '').trim(),
-    title: String(parsed.title || '').trim(),
-    subject: String(parsed.subject || '').trim(),
-    problems,
-    summary: String(parsed.summary || '').trim(),
-    knowledge_points: Array.isArray(parsed.knowledge_points) ? parsed.knowledge_points.map(String).slice(0, 8) : [],
-    model: r.model, ms: Date.now() - t0,
+    student_name: g.student_name, title: g.title, subject: g.subject, problems: g.problems,
+    summary: g.summary, knowledge_points: g.knowledge_points, model: r.model, ms: Date.now() - t0,
   };
 }
 
@@ -504,15 +454,7 @@ const ANSWER_PROMPT = `你是一位老师，正在识别一份「标准答案」
 题目列表：`;
 
 function normalizeAnswers(obj) {
-  let arr = [];
-  if (obj && Array.isArray(obj.answers)) arr = obj.answers;
-  else if (obj && Array.isArray(obj.problems)) arr = obj.problems;
-  else if (obj && Array.isArray(obj.questions)) arr = obj.questions;
-  return (arr || []).map((a, i) => ({
-    no: Number(a.no || a.index || i + 1) || i + 1,
-    answer: String(a.answer != null ? a.answer : (a.correct_answer != null ? a.correct_answer : '')).trim(),
-    analysis: String(a.analysis || a.explanation || a.solution || '').trim(),
-  })).filter((a) => a.answer !== '');
+  return hooks.hookAnswers(obj);
 }
 
 async function parseAnswerSheet({ dataUrl, questions, timeoutMs }) {

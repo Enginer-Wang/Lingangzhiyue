@@ -182,47 +182,55 @@ function parentAnalysis(user) {
     function reset(){ stopTimer(); busy = false; btn.disabled = false; }
     function fail(msg){ statusEl.textContent = msg; statusEl.style.color = '#dc2626'; reset(); }
 
-    btn.addEventListener('click', function(){
+    btn.addEventListener('click', async function(){
       if (busy) return;                       // 上一个任务没分析完成，按钮不可再次点击
       var f = document.getElementById('paFile').files[0];
       if (!f) { statusEl.textContent = '请先选择作业照片'; statusEl.style.color = '#dc2626'; return; }
       busy = true; btn.disabled = true;
       var t0 = Date.now();
-      statusEl.textContent = '正在上传作业照片…'; statusEl.style.color = '#2563eb';
+      statusEl.textContent = '正在压缩并上传作业照片…'; statusEl.style.color = '#2563eb';
       prog.style.display = 'block'; bar.style.width = '8%';
-      pt.textContent = '正在上传照片…';
+      pt.textContent = '正在压缩照片…';
       timer = setInterval(function(){
         var s = Math.round((Date.now() - t0) / 1000);
         bar.style.width = Math.min(90, 8 + Math.round(s * 2.2)) + '%';
         pt.textContent = 'AI 正在分析（已用 ' + s + ' 秒，通常需要 5～60 秒，请勿关闭页面）…';
       }, 900);
 
-      var fr = new FileReader();
-      fr.onerror = function(){ fail('读取图片失败，请重新选择照片'); };
-      fr.onload = function(){
-        fetch('/api/parent/analysis', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
-          dataUrl: fr.result,
+      try {
+        // 客户端自压缩（最长边 1800px / ≤900KB）—— 解决 >1MB 图片无法解析
+        var comp = await AIUpload.compressToDataUrl(f, { maxDim: 2200, maxBytes: 950 * 1024 });
+        pt.textContent = '照片已压缩：' + Math.round(comp.originalBytes / 1024) + 'KB → ' + Math.round(comp.bytes / 1024) + 'KB，AI 正在分析…';
+        var payload = JSON.stringify({
+          dataUrl: comp.dataUrl,
           title: document.getElementById('paTitle').value.trim(),
           subject: document.getElementById('paSubject').value,
           hint: document.getElementById('paHint').value.trim()
-        }) })
-          .then(function(r){ return r.json(); })
-          .then(function(d){
-            stopTimer();
-            if (d.success) {
-              bar.style.width = '100%';
-              pt.textContent = '分析完成：共 ' + (d.correct_count + d.wrong_count) + ' 题，对 ' + d.correct_count + ' · 错 ' + d.wrong_count;
-              statusEl.textContent = '分析完成：' + d.score + ' 分 · 对 ' + d.correct_count + ' 错 ' + d.wrong_count;
-              statusEl.style.color = '#059669';
-              resultEl.innerHTML = '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:12px 14px;font-size:0.86rem;color:#065f46;">' +
-                '<b>' + (d.student_name || '') + '</b> · ' + (d.title || '') + ' · ' + d.score + ' 分<br>' + (d.summary || '') + '</div>';
-              setTimeout(function(){ location.href = '/parent/analysis/detail?id=' + d.id; }, 1200);
-            } else {
-              fail('分析失败：' + (d.error || '请重试'));
-            }
-          }).catch(function(){ fail('网络错误，请重试'); });
-      };
-      fr.readAsDataURL(f);
+        });
+        var d = null, lastErr = null;
+        for (var attempt = 0; attempt < 2 && !d; attempt++) {   // 失败自动重试一次
+          try {
+            var resp = await fetch('/api/parent/analysis', { method:'POST', headers:{'Content-Type':'application/json'}, body: payload });
+            var dd = await AIUpload.readJsonResponse(resp);
+            if (!dd.success) throw new Error(dd.error || '分析失败');
+            d = dd;
+          } catch (e) {
+            lastErr = e;
+            if (attempt === 0) { statusEl.textContent = '分析失败，正在自动重试…'; await new Promise(function(r){ setTimeout(r, 1000); }); }
+          }
+        }
+        if (!d) throw (lastErr || new Error('分析失败'));
+        stopTimer();
+        bar.style.width = '100%';
+        pt.textContent = '分析完成：共 ' + (d.correct_count + d.wrong_count) + ' 题，对 ' + d.correct_count + ' · 错 ' + d.wrong_count;
+        statusEl.textContent = '分析完成：' + d.score + ' 分 · 对 ' + d.correct_count + ' 错 ' + d.wrong_count;
+        statusEl.style.color = '#059669';
+        resultEl.innerHTML = '<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:12px 14px;font-size:0.86rem;color:#065f46;">' +
+          '<b>' + (d.student_name || '') + '</b> · ' + (d.title || '') + ' · ' + d.score + ' 分<br>' + (d.summary || '') + '</div>';
+        setTimeout(function(){ location.href = '/parent/analysis/detail?id=' + d.id; }, 1200);
+      } catch (err) {
+        fail('分析失败：' + AIUpload.describeError(err));
+      }
     });
   })();
   </script>`;

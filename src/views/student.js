@@ -383,13 +383,15 @@ function studentHomework(user, dateSel) {
         var holder = inp.closest('.hw-item');
         var statusEl = holder ? holder.querySelector('.hw-photo-status') : null;
         if (statusEl) { statusEl.textContent = '正在上传并 AI 批改，请稍候…'; statusEl.style.color = '#2563eb'; }
-        var fr = new FileReader();
-        fr.onload = function () {
-          fetch('/api/homework/photo-submit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ homework_id: parseInt(hwId, 10), dataUrl: fr.result })
-          }).then(function (r) { return r.json(); }).then(function (d) {
+        (async function () {
+          try {
+            var comp = await AIUpload.compressToDataUrl(f, { maxDim: 2200, maxBytes: 950 * 1024 });
+            if (statusEl) statusEl.textContent = '照片已压缩 ' + Math.round(comp.originalBytes / 1024) + 'KB → ' + Math.round(comp.bytes / 1024) + 'KB，正在 AI 批改…';
+            var resp = await fetch('/api/homework/photo-submit', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ homework_id: parseInt(hwId, 10), dataUrl: comp.dataUrl })
+            });
+            var d = await AIUpload.readJsonResponse(resp);
             if (d.success) {
               if (statusEl) { statusEl.textContent = '批改完成：' + d.score + ' / ' + d.total + ' 分，正在刷新…'; statusEl.style.color = '#059669'; }
               setTimeout(function () { location.reload(); }, 1200);
@@ -397,9 +399,11 @@ function studentHomework(user, dateSel) {
               if (statusEl) { statusEl.textContent = '提交失败：' + (d.error || '请重试'); statusEl.style.color = '#dc2626'; }
               inp.value = '';
             }
-          }).catch(function () { if (statusEl) statusEl.textContent = '网络错误，请重试'; inp.value = ''; });
-        };
-        fr.readAsDataURL(f);
+          } catch (err) {
+            if (statusEl) statusEl.textContent = '提交失败：' + AIUpload.describeError(err);
+            inp.value = '';
+          }
+        })();
       });
     });
   })();

@@ -158,11 +158,24 @@ function teacherAiCheck(user) {
       list.innerHTML = files.map(function(f,i){
         return '<div class="ai-row" data-i="'+i+'" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eef2f7;">'
           + '<i class="fas fa-image" style="color:#94a3b8;"></i>'
-          + '<span style="flex:1;font-size:0.86rem;">'+f.name+'</span>'
+          + '<span style="flex:1;min-width:0;font-size:0.86rem;word-break:break-all;">'+escHtml(f.name)+'</span>'
           + '<span style="font-size:0.76rem;color:#94a3b8;">'+fmtSize(f.size)+'</span>'
-          + '<span class="ai-st" style="font-size:0.82rem;color:#64748b;">待分析</span></div>';
+          + '<span class="ai-st" style="font-size:0.82rem;color:#64748b;">待分析</span>'
+          + '<button type="button" class="ai-del" data-del="'+i+'" title="删除这张图片" style="border:1px solid #fecaca;background:#fef2f2;color:#dc2626;border-radius:8px;padding:3px 9px;cursor:pointer;font-size:0.78rem;white-space:nowrap;"><i class="fas fa-trash-can"></i> 删除</button>'
+          + '</div>';
       }).join('');
+      list.querySelectorAll('.ai-del').forEach(function(b){
+        b.addEventListener('click', function(){
+          if (busy){ alert('正在分析中，暂时不能删除图片'); return; }
+          var idx = parseInt(b.getAttribute('data-del'), 10);
+          if (isNaN(idx) || idx < 0 || idx >= files.length) return;
+          files.splice(idx, 1);
+          renderList();
+        });
+      });
     }
+    function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 
     drop.addEventListener('click', function(){ input.click(); });
     input.addEventListener('change', function(){ files = Array.from(input.files); renderList(); });
@@ -175,7 +188,7 @@ function teacherAiCheck(user) {
     // 轮询分析进度（页面刷新后恢复显示 / 等待上一任务完成）
     function pollProgress(scanId){
       fetch('/api/ai/scan/progress', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId }) })
-        .then(function(r){ return r.json(); }).then(function(d){
+        .then(function(r){ return AIUpload.readJsonResponse(r); }).then(function(d){
           if (!d.success) return;
           var prog = document.getElementById('aiProgress'); prog.style.display = 'block';
           var bar = document.getElementById('aiBar');
@@ -212,6 +225,7 @@ function teacherAiCheck(user) {
       var bar = document.getElementById('aiBar');
       var pt = document.getElementById('aiProgressText');
       bar.style.width = '0%'; if (pt) pt.textContent = '分析进度：0 / ' + files.length + ' 张（0%）';
+      status.style.color = '#2563eb'; status.textContent = '正在创建分析任务…';
 
       var classId = parseInt(document.getElementById('aiClass').value, 10) || 0;
       var subjectId = parseInt(document.getElementById('aiSubject').value, 10) || 2;
@@ -219,36 +233,64 @@ function teacherAiCheck(user) {
       var scanId = 0;
       try {
         var cr = await fetch('/api/ai/scan/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ title: title, class_id: classId, subject_id: subjectId, total_files: files.length }) });
-        var cd = await cr.json();
+        var cd = await AIUpload.readJsonResponse(cr);
         if (!cd.success){
           if (cd.busy && cd.scan_id) { status.textContent = cd.error || '上一个分析任务还没完成'; pollProgress(cd.scan_id); return; }
           throw new Error(cd.error || '创建任务失败');
         }
         scanId = cd.scan_id;
-      } catch(e){ alert('创建任务失败：' + e.message); btn.disabled = false; busy = false; return; }
+      } catch(e){ alert('创建任务失败：' + AIUpload.describeError(e)); btn.disabled = false; busy = false; status.textContent = ''; return; }
 
       var okCount = 0, failCount = 0, totalScore = 0;
       for (var i = 0; i < files.length; i++){
-        var row = list.querySelector('.ai-row[data-i="'+i+'"] .ai-st');
-        if (row){ row.textContent = 'AI 识别中…'; row.style.color = '#2563eb'; }
-        status.textContent = '正在分析第 ' + (i+1) + ' / ' + files.length + ' 张…';
+        var rowEl = list.querySelector('.ai-row[data-i="'+i+'"] .ai-st');
+        var file = files[i];
+        if (rowEl){ rowEl.textContent = '压缩图片…'; rowEl.style.color = '#2563eb'; }
+        status.textContent = '正在处理第 ' + (i+1) + ' / ' + files.length + ' 张：' + file.name;
+        var dataUrl = '';
         try {
-          var dataUrl = await readAsDataUrl(files[i]);
-          var r = await fetch('/api/ai/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId, dataUrl: dataUrl, filename: files[i].name }) });
-          var d = await r.json();
-          if (!d.success) throw new Error(d.error || '识别失败');
-          okCount++; totalScore += d.score;
-          if (row) { row.textContent = (d.student_name || '未识别') + ' · ' + d.score + ' 分 · 对' + d.correct_count + '错' + d.wrong_count; row.style.color = '#059669'; }
-        } catch(e){
+          // 客户端自压缩：最长边 1800px，体积 ≤ 900KB（解决 >1MB 图片无法解析）
+          var comp = await AIUpload.compressToDataUrl(file, { maxDim: 2200, maxBytes: 950 * 1024 });
+          dataUrl = comp.dataUrl;
+          if (rowEl) rowEl.textContent = '已压缩 ' + fmtSize(comp.originalBytes) + ' → ' + fmtSize(comp.bytes) + '，AI 识别中…';
+        } catch (ce) {
           failCount++;
-          if (row){ row.textContent = '失败：' + e.message; row.style.color = '#dc2626'; }
+          if (rowEl){ rowEl.textContent = '失败：' + AIUpload.describeError(ce); rowEl.style.color = '#dc2626'; }
+          continue;
+        }
+
+        var d = null, lastErr = null;
+        for (var attempt = 0; attempt < 2 && !d; attempt++) {   // 失败自动重试一次
+          try {
+            var r = await fetch('/api/ai/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId, dataUrl: dataUrl, filename: file.name }) });
+            var dd = await AIUpload.readJsonResponse(r);
+            if (!dd.success) throw new Error(dd.error || '识别失败');
+            d = dd;
+          } catch (e) {
+            lastErr = e;
+            if (attempt === 0) {
+              if (rowEl){ rowEl.textContent = '分析失败：' + AIUpload.describeError(e) + '，1 秒后自动重试…'; rowEl.style.color = '#f59e0b'; }
+              await sleep(1000);
+            }
+          }
+        }
+        if (d) {
+          okCount++; totalScore += d.score;
+          if (rowEl) { rowEl.textContent = (d.student_name || '未识别') + ' · ' + d.score + ' 分 · 对' + d.correct_count + '错' + d.wrong_count; rowEl.style.color = '#059669'; }
+        } else {
+          failCount++;
+          if (rowEl) { rowEl.textContent = '失败（已重试 1 次）：' + AIUpload.describeError(lastErr); rowEl.style.color = '#dc2626'; }
         }
         var pct = Math.round(((i+1)/files.length)*100);
         bar.style.width = pct + '%';
         if (pt) pt.textContent = '分析进度：' + (i+1) + ' / ' + files.length + ' 张（' + pct + '%）';
       }
 
-      status.textContent = '完成：成功 ' + okCount + ' 张' + (failCount ? '，失败 ' + failCount + ' 张' : '') + (okCount ? '，平均 ' + Math.round(totalScore/okCount) + ' 分' : '');
+      // 收尾：把任务标记为 done（含重试后仍失败的图片也计为已处理）
+      try { await fetch('/api/ai/scan/finish', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ scan_id: scanId }) }); } catch (e) {}
+
+      status.style.color = failCount ? '#b45309' : '#059669';
+      status.textContent = '完成：成功 ' + okCount + ' 张' + (failCount ? '，失败 ' + failCount + ' 张（每张已自动重试 1 次）' : '') + (okCount ? '，平均 ' + Math.round(totalScore/okCount) + ' 分' : '');
       var link = document.createElement('div');
       link.style.marginTop = '14px';
       link.innerHTML = '<a class="btn btn-primary" href="/teacher/ai-check/report?id=' + scanId + '"><i class="fas fa-chart-bar"></i>查看分析报告</a>';

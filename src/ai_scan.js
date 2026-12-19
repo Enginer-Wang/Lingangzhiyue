@@ -11,6 +11,8 @@ const UPLOAD_ROOT = path.join(__dirname, '..', 'public', 'images', 'ai-uploads')
 
 // 正在分析中的任务：teacherId → { scanId, at, inFlight }
 // 用于「上一个任务没有分析完成，按钮不可再次点击」以及进度判断
+// 最近 15 秒内还有分析活动（inFlight 请求中或刚完成）→ 视为「正在分析」
+const STALE_MS = 15000;
 const activeWork = new Map();
 
 function nowStr() {
@@ -44,7 +46,7 @@ function saveImage(dataUrl) {
 function liveScan(teacherId) {
   const a = activeWork.get(teacherId);
   if (!a) return null;
-  if (a.inFlight > 0 || Date.now() - a.at < 8000) {
+  if (a.inFlight > 0 || Date.now() - a.at < STALE_MS) {
     const s = getDB().prepare('SELECT * FROM ai_scans WHERE id = ?').get(a.scanId);
     if (s && (s.status === 'running' || s.status === 'pending')) return s;
   }
@@ -58,7 +60,7 @@ function sweepStale(teacherId) {
   let n = 0;
   for (const r of rows) {
     const a = activeWork.get(teacherId);
-    const live = a && a.scanId === r.id && (a.inFlight > 0 || Date.now() - a.at < 8000);
+    const live = a && a.scanId === r.id && (a.inFlight > 0 || Date.now() - a.at < STALE_MS);
     if (!live) {
       db.prepare("UPDATE ai_scans SET status = 'interrupted', updated_at = ? WHERE id = ?").run(nowStr(), r.id);
       n++;
@@ -134,9 +136,10 @@ async function handleAnalyzeImage(req, res, body, user) {
   aw.inFlight = (aw.inFlight || 0) + 1;
   aw.at = Date.now();
 
+  let attemptOk = false;
   try {
     let saved;
-    try { saved = saveImage(dataUrl); } catch (e) { json(res, 200, { success: false, error: '保存图片失败: ' + e.message }); return; }
+    try { saved = saveImage(dataUrl); } catch (e) { json(res, 200, { success: false, error: '保存图片失败: ' + e.message, code: 'SAVE_FAILED' }); return; }
 
     // 按「学科 + 分析任务名称 + 班级」来批改这张图片
     const ctx = scanContext(db, scanId);
@@ -152,7 +155,8 @@ async function handleAnalyzeImage(req, res, body, user) {
       });
     } catch (e) {
       // 识别失败也把图片记录下来，便于重试
-      json(res, 200, { success: false, error: 'AI 识别失败: ' + e.message, image_path: saved.url });
+      const info = describeAiError(e);
+      json(res, 200, { success: false, error: info.message, code: info.code, retryable: true, image_path: saved.url });
       return;
     }
 
@@ -179,20 +183,21 @@ async function handleAnalyzeImage(req, res, body, user) {
 
     db.prepare('UPDATE ai_scans SET image_count = (SELECT COUNT(*) FROM ai_scan_items WHERE scan_id = ?) WHERE id = ?').run(scanId, scanId);
 
+    attemptOk = true;
     json(res, 200, {
       success: true, scan_id: scanId, item_id: itemId, image_path: saved.url,
       student_name: studentName, score, total, correct_count: correct, wrong_count: wrong,
       summary: result.summary || '', problems, model: result.model, ms: result.ms,
     });
   } catch (e) {
-    try { json(res, 200, { success: false, error: 'AI 分析异常: ' + e.message }); } catch { /* already sent */ }
+    try { json(res, 200, { success: false, error: 'AI 分析异常: ' + e.message, code: 'ANALYZE_EXCEPTION', retryable: true }); } catch { /* already sent */ }
   } finally {
-    // 无论成功失败：处理数 +1，进度更新；全部处理完 → 状态 done 并释放「忙碌」锁
+    // 注意：只有成功才给 processed_count +1 —— 失败不计数，客户端可对同一张图自动重试一次。
     aw.inFlight = Math.max(0, (aw.inFlight || 1) - 1);
     aw.at = Date.now();
     try {
       const cur = db.prepare('SELECT * FROM ai_scans WHERE id = ?').get(scanId);
-      if (cur && cur.status !== 'done' && cur.status !== 'interrupted') {
+      if (attemptOk && cur && cur.status !== 'done' && cur.status !== 'interrupted') {
         const processed = (cur.processed_count || 0) + 1;
         const totalFiles = cur.total_files || 1;
         const finished = processed >= totalFiles;
@@ -204,6 +209,37 @@ async function handleAnalyzeImage(req, res, body, user) {
   }
 }
 
+// 把底层错误翻译成用户看得懂的失败原因（供前端提示）
+function describeAiError(e) {
+  const msg = String((e && e.message) || e || '');
+  const st = e && e.status;
+  if (e && (e.name === 'AbortError' || /abort|timed? ?out|超时/i.test(msg))) {
+    return { code: 'AI_TIMEOUT', message: 'AI 分析超时（图片较大或题目较多）：请重试，或换一张更小更清楚的照片' };
+  }
+  if (st === 401 || st === 403) return { code: 'AI_AUTH', message: 'AI 服务鉴权失败：请系统管理员在「AI API 设置」检查 API Key' };
+  if (st === 402) return { code: 'AI_BALANCE', message: 'AI 服务余额不足：请联系系统管理员充值' };
+  if (st === 429) return { code: 'AI_RATE', message: 'AI 服务请求过于频繁（限流）：请稍等片刻再试' };
+  if (st === 400) return { code: 'AI_BAD_REQUEST', message: 'AI 服务拒绝了这次请求：' + msg.replace(/^DeepSeek API \d+:\s*/, '').slice(0, 160) };
+  if (e && e.html) return { code: 'AI_BAD_RESPONSE', message: 'AI 服务返回了 HTML 错误页（网关异常），已自动重试；如仍失败请稍后再试' };
+  if (st && st >= 500) return { code: 'AI_SERVICE', message: 'AI 服务暂时不可用（HTTP ' + st + '）：请稍后重试' };
+  if (/fetch failed|ECONN|ETIMEDOUT|socket|network/i.test(msg)) return { code: 'AI_NETWORK', message: '连接 AI 服务失败（网络异常）：请检查网络后重试' };
+  if (/JSON|Unexpected token/i.test(msg)) return { code: 'AI_FORMAT', message: 'AI 返回的内容不是合法 JSON（格式异常）：已自动重试；如仍失败请再试一次' };
+  return { code: 'AI_ERROR', message: 'AI 识别失败：' + msg };
+}
+
+// 客户端一轮批量分析结束后调用：收尾（失败重试后仍失败的也把进度补齐 → 任务 done）
+function handleScanFinish(req, res, body, user) {
+  const db = getDB();
+  const id = Number(body.scan_id || body.id || 0);
+  const s = db.prepare('SELECT * FROM ai_scans WHERE id = ? AND teacher_id = ?').get(id, user.id);
+  if (!s) { json(res, 404, { success: false, error: '任务不存在' }); return; }
+  const total = Math.max(s.total_files || 0, s.processed_count || 0, s.image_count || 0);
+  db.prepare("UPDATE ai_scans SET status = 'done', processed_count = ?, updated_at = ? WHERE id = ?").run(total, nowStr(), id);
+  const a = activeWork.get(user.id);
+  if (a && a.scanId === id) activeWork.delete(user.id);
+  json(res, 200, { success: true, scan_id: id, processed: total, total });
+}
+
 // 分析进度（用于页面刷新后恢复进度显示 / 判断是否仍在分析）
 function handleScanProgress(req, res, body, user) {
   const db = getDB();
@@ -212,7 +248,7 @@ function handleScanProgress(req, res, body, user) {
   if (!s) { json(res, 404, { success: false, error: '任务不存在' }); return; }
   let status = s.status;
   const a = activeWork.get(user.id);
-  const live = a && a.scanId === s.id && (a.inFlight > 0 || Date.now() - a.at < 8000);
+  const live = a && a.scanId === s.id && (a.inFlight > 0 || Date.now() - a.at < STALE_MS);
   if ((status === 'running' || status === 'pending') && !live) {
     db.prepare("UPDATE ai_scans SET status = 'interrupted', updated_at = ? WHERE id = ?").run(nowStr(), s.id);
     status = 'interrupted';
@@ -301,5 +337,5 @@ function handleScanDelete(req, res, body, user) {
 
 module.exports = {
   handleScanCreate, handleAnalyzeImage, handleScanSummary, handleScanDelete, analyzeScan, parseDataUrl, saveImage,
-  handleScanProgress, liveScan, sweepStale,
+  handleScanProgress, liveScan, sweepStale, handleScanFinish, describeAiError,
 };

@@ -54,6 +54,18 @@ const server = http.createServer((req, res) => {
 
   handle(req, res, pathname, u).catch((err) => {
     console.error('[ERROR]', err);
+    if (res.headersSent) { try { res.end(); } catch { /* ignore */ } return; }
+    if (pathname.startsWith('/api/')) {
+      // API 永远返回 JSON，前端才能解析出真正的错误原因
+      const status = (err && err.status) || 500;
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        success: false,
+        code: (err && err.code) || 'SERVER_ERROR',
+        error: (err && err.message) || '服务器内部错误',
+      }));
+      return;
+    }
     res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('服务器内部错误: ' + err.message);
   });
